@@ -1,24 +1,27 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useId } from 'react';
 import { Track } from '../types';
 
 interface VinylRecordProps {
   track: Track | null;
   isPlaying: boolean;
-  coverArtUrl?: string;
-  dynamicLabel?: boolean;
   className?: string;
+}
+
+function labelText(value: string) {
+  const characters = Array.from(value);
+  const text = characters.length > 26 ? characters.slice(0, 25).join('') + '…' : value;
+  const width = Array.from(text).reduce((sum, char) => sum + (char.charCodeAt(0) > 255 ? 9 : 6), 0);
+  return { text, length: width > 98 ? 98 : undefined };
 }
 
 export const VinylRecord: React.FC<VinylRecordProps> = ({
   track,
   isPlaying,
-  coverArtUrl,
-  dynamicLabel = false,
   className = '',
 }) => {
   const [rotation, setRotation] = useState(0);
   const rotationRef = useRef(0);
-  const [failedCoverArt, setFailedCoverArt] = useState<string>();
+  const labelId = useId();
   const animationRef = useRef<number | null>(null);
 
   // 회전 애니메이션 처리 (reduced-motion 준수)
@@ -55,7 +58,8 @@ export const VinylRecord: React.FC<VinylRecordProps> = ({
     };
   }, [isPlaying]);
 
-  const artwork = dynamicLabel && coverArtUrl !== failedCoverArt ? coverArtUrl : undefined;
+  const title = labelText(track?.title || 'OBJETUNE');
+  const artist = labelText(track?.artist || '');
 
   return (
     <div 
@@ -68,28 +72,20 @@ export const VinylRecord: React.FC<VinylRecordProps> = ({
       data-playing={isPlaying ? 'true' : 'false'}
       data-testid="vinyl-record"
     >
-      {/* LP 라벨 */}
-      <div className={`vw-vinyl__label ${artwork ? 'vw-vinyl__label--artwork' : ''}`}>
-        {artwork ? (
-          <img 
-            key={artwork}
-            src={artwork}
-            onError={() => setFailedCoverArt(artwork)}
-            alt={`${track?.title || 'Album'} cover art`}
-            className="vw-vinyl__label__artwork-img"
-          />
-        ) : (
-          <div className="vw-vinyl__label__default">
-            <div className="vw-vinyl__label__default-text">
-              {dynamicLabel && track ? track.title : 'OBJETUNE'}
-            </div>
-            <div className="vw-vinyl__label__default-text vw-vinyl__label__artist">
-              {dynamicLabel && track ? track.artist : (isPlaying ? 'PLAYING' : 'PAUSED')}
-            </div>
-          </div>
-        )}
+      <div className="vw-vinyl__label">
+        <svg className="vw-vinyl__lettering" viewBox="0 0 100 100" aria-hidden="true">
+          <defs>
+            <path id={labelId + '-title'} d="M 12 50 A 38 38 0 0 1 88 50" />
+            <path id={labelId + '-artist'} d="M 17 50 A 33 33 0 0 0 83 50" />
+          </defs>
+          <text className="vw-vinyl__label-title" textLength={title.length} lengthAdjust="spacingAndGlyphs" textAnchor="middle">
+            <textPath href={'#' + labelId + '-title'} startOffset="50%">{title.text}</textPath>
+          </text>
+          <text className="vw-vinyl__label-artist" textLength={artist.length} lengthAdjust="spacingAndGlyphs" textAnchor="middle">
+            <textPath href={'#' + labelId + '-artist'} startOffset="50%">{artist.text}</textPath>
+          </text>
+        </svg>
       </div>
-      
     </div>
   );
 };

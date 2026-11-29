@@ -199,15 +199,20 @@ describe('App', () => {
       ],
     });
     const album = jest.spyOn(tauriApi, 'getYouTubeAlbumTracks').mockResolvedValue([first, second]);
+    const load = jest.spyOn(playerManager, 'load').mockImplementation(async track => track);
+    const play = jest.spyOn(playerManager, 'play').mockResolvedValue();
     try {
       await act(async () => { render(<App />); });
       const input = screen.getByLabelText('Search music');
       fireEvent.change(input, { target: { value: 'Example' } });
       fireEvent.submit(input.closest('form')!);
       expect(await screen.findByRole('heading', { name: '음원·영상' })).toBeInTheDocument();
+      expect(within(screen.getByRole('main')).getAllByRole('heading', { level: 2 }).map(h => h.textContent))
+        .toEqual(['아티스트', '앨범', '음원·영상']);
       expect(screen.getByRole('heading', { name: 'Example artist' })).toBeInTheDocument();
-      fireEvent.click(screen.getByRole('button', { name: 'Example album 앨범 전체 추가' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Example album 앨범 큐에 추가' }));
       await screen.findByText('Example album 수록곡을 순서대로 대기열에 추가했습니다.');
+      expect(play).not.toHaveBeenCalled();
       fireEvent.click(screen.getByRole('button', { name: '대기열 2' }));
       const queue = screen.getByRole('region', { name: '현재 재생목록' });
       let rows = within(queue).getAllByRole('listitem');
@@ -216,22 +221,23 @@ describe('App', () => {
       expect(rows[0].querySelector('img')).toHaveAttribute('src', first.coverArtUrl);
       expect(within(rows[0]).getAllByRole('button')).toHaveLength(2);
       const trackButton = within(rows[1]).getByRole('button', { name: 'Album track two ' + second.artist });
-      const dataTransfer = { types: ['application/x-objetune-queue'], setData: jest.fn(), getData: jest.fn().mockReturnValue(second.id) };
-      fireEvent.dragStart(trackButton, { dataTransfer });
-      expect(dataTransfer.setData).toHaveBeenCalledWith('application/x-objetune-queue', second.id);
-      fireEvent.drop(rows[0], { dataTransfer });
-      rows = within(queue).getAllByRole('listitem');
-      expect(rows[0]).toHaveTextContent('Album track two');
-      fireEvent.keyDown(trackButton, { key: 'ArrowDown', altKey: true });
-      expect(within(queue).getAllByRole('listitem')[1]).toHaveTextContent('Album track two');
       fireEvent.keyDown(trackButton, { key: 'ArrowUp', altKey: true });
       rows = within(queue).getAllByRole('listitem');
       expect(rows[0]).toHaveTextContent('Album track two');
       fireEvent.click(within(rows[0]).getByRole('button', { name: 'Album track two 대기열에서 제거' }));
       expect(within(queue).getAllByRole('listitem')).toHaveLength(1);
+      fireEvent.click(screen.getByRole('button', { name: 'Add ' + mockTracks[0].title + ' to queue' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Example album 앨범 재생' }));
+      await waitFor(() => {
+        expect(load).toHaveBeenCalledWith(first);
+        expect(within(queue).getAllByRole('listitem').map(row => row.querySelector('.vw-session-queue__title')?.textContent))
+          .toEqual([first.title, second.title]);
+      });
     } finally {
       search.mockRestore();
       album.mockRestore();
+      load.mockRestore();
+      play.mockRestore();
     }
   });
 
@@ -263,6 +269,10 @@ describe('App', () => {
       const mini = screen.getByRole('region', { name: 'Mini player' });
       expect(await within(mini).findByText(first.title)).toHaveClass('vw-mini-player__title');
       expect(within(mini).getByText(first.artist)).toHaveClass('vw-mini-player__artist');
+      await waitFor(() => expect(within(mini).getByRole('button', { name: '대기열 1' })).toBeInTheDocument());
+      expect(within(mini).getByRole('button', { name: '다음 곡' })).toBeDisabled();
+      fireEvent.click(screen.getByRole('button', { name: 'Add Queued two to queue' }));
+      expect(play).toHaveBeenCalledTimes(1);
       fireEvent.change(screen.getByRole('slider', { name: '볼륨' }), { target: { value: '37' } });
       expect(setVolume).toHaveBeenCalledWith(37);
       fireEvent.click(screen.getByRole('button', { name: 'LP' }));

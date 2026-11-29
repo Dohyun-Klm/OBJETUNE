@@ -67,7 +67,7 @@ describe('Turntable', () => {
     );
 
     expect(screen.getByRole('heading', { name: 'Test Song' })).toBeInTheDocument();
-    expect(screen.getByText('Test Artist')).toBeInTheDocument();
+    expect(screen.getByText('Test Artist', { selector: '.vw-player-screen__artist' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Previous track' }));
     fireEvent.click(screen.getByRole('button', { name: 'Next track' }));
     expect(onPrevious).toHaveBeenCalledTimes(1);
@@ -87,7 +87,7 @@ describe('Turntable', () => {
 
   it('displays track title on vinyl when playing', () => {
     render(<Turntable nowPlaying={mockNowPlaying} playbackState="playing" onPlayPause={() => {}} showPlayButton={false} />);
-    expect(screen.getByText('PLAYING')).toBeInTheDocument();
+    expect(screen.getByTestId('vinyl-record').querySelector('textPath')).toHaveTextContent('Test Song');
   });
 
   it('applies custom className', () => {
@@ -135,31 +135,22 @@ describe('Turntable', () => {
 });
 
 describe('VinylRecord (via Turntable)', () => {
-  it('renders vinyl record with default label when no cover art', () => {
-    const trackWithoutArt: NowPlaying = {
-      ...mockNowPlaying,
-      track: { ...mockTrack, coverArtUrl: undefined } as Track,
-    };
-    render(<Turntable nowPlaying={trackWithoutArt} playbackState="stopped" onPlayPause={() => {}} showPlayButton={false} />);
-    expect(screen.getByText('OBJETUNE')).toBeInTheDocument();
+  it('shows the title and artist along the two arcs without using cover art on the label', () => {
+    render(<Turntable nowPlaying={mockNowPlaying} playbackState="paused" onPlayPause={() => {}} />);
+    const label = screen.getByTestId('vinyl-record');
+    expect(Array.from(label.querySelectorAll('textPath'), arc => arc.textContent)).toEqual(['Test Song', 'Test Artist']);
+    expect(label.querySelector('img')).not.toBeInTheDocument();
   });
 
-  it('shows dynamic track information on the label when enabled', () => {
-    render(
-      <Turntable
-        nowPlaying={mockNowPlaying}
-        playbackState="paused"
-        onPlayPause={() => {}}
-        showPlayButton={false}
-        dynamicLabel
-      />
-    );
-    expect(screen.getAllByText('Test Song').length).toBeGreaterThan(1);
-  });
-
-  it('shows PAUSED status when not playing', () => {
-    render(<Turntable nowPlaying={mockNowPlaying} playbackState="paused" onPlayPause={() => {}} showPlayButton={false} />);
-    expect(screen.getByTestId('vinyl-record')).toBeInTheDocument();
+  it('uses the supplied thumbnail if the larger sleeve artwork fails', () => {
+    const thumbnail = 'https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg';
+    const nowPlaying = { ...mockNowPlaying, track: { ...mockTrack, platform: 'youtube' as const, coverArtUrl: thumbnail } };
+    const { container } = render(<Turntable nowPlaying={nowPlaying} playbackState="paused" onPlayPause={() => {}} />);
+    const sleeve = container.querySelector('.vw-player-screen__sleeve')!;
+    const highResolution = sleeve.querySelector('img')!;
+    expect(highResolution).toHaveAttribute('src', 'https://i.ytimg.com/vi/abcdefghijk/maxresdefault.jpg');
+    fireEvent.error(highResolution);
+    expect(sleeve.querySelector('img')).toHaveAttribute('src', thumbnail);
   });
 
   it('vinyl rotates when playing', () => {

@@ -159,6 +159,17 @@
   gap: 0.65rem;
   padding: 0.3rem;
   text-align: left;
+  cursor: grab;
+  user-select: none;
+}
+
+.vw-session-queue .vw-session-queue__track:active {
+  cursor: grabbing;
+}
+
+.vw-session-queue__row[data-drop-target] .vw-session-queue__track {
+  outline: 2px solid var(--vw-amber-primary);
+  outline-offset: -2px;
 }
 
 .vw-session-queue__art {
@@ -314,6 +325,13 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 0.87rem;
+}
+
+.vw-catalog__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.25rem;
 }
 
 .vw-catalog__item button {

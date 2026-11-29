@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import './Settings.css';
-import { TurntableSettings } from '../types';
 import {
   getWindowSize,
   setWindowSize,
@@ -16,8 +15,6 @@ import {
 } from '../services/tauriApi';
 
 interface SettingsProps {
-  settings: TurntableSettings;
-  onToggleDynamicVinylLabel: () => void;
   className?: string;
 }
 
@@ -33,8 +30,6 @@ interface WindowState {
 }
 
 export const Settings: React.FC<SettingsProps> = ({
-  settings,
-  onToggleDynamicVinylLabel,
   className = '',
 }) => {
   const [windowState, setWindowState] = useState<WindowState>({
@@ -148,27 +143,6 @@ export const Settings: React.FC<SettingsProps> = ({
   return (
     <div className={`vw-settings ${className}`} role="region" aria-label="Settings">
       <h3 className="vw-settings__title">Settings</h3>
-
-      {/* 턴테이블 설정 */}
-      <div className="vw-settings__group">
-        <h4 className="vw-settings__group-title">Turntable</h4>
-
-        <div className="vw-settings__item">
-          <label className="vw-settings__label">
-            <input
-              type="checkbox"
-              checked={settings.dynamicVinylLabel}
-              onChange={onToggleDynamicVinylLabel}
-              className="vw-settings__checkbox"
-              aria-label="Toggle Dynamic Vinyl Label"
-            />
-            <span className="vw-settings__label-text">Dynamic Vinyl Label</span>
-          </label>
-          <p className="vw-settings__description">
-            Show track artwork on LP label
-          </p>
-        </div>
-      </div>
 
       {/* 창 관리 설정 - P1 기능으로 구현 */}
       <div className="vw-settings__group">

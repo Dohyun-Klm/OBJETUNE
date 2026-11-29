@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { VinylRecord } from './VinylRecord';
-import { NowPlaying, PlaybackState } from '../types';
+import { NowPlaying, PlaybackState, Track } from '../types';
 import { PlaybackIcon, PlaybackProgress, VolumeControl } from './PlaybackControls';
 import { Tonearm } from './Tonearm';
 
@@ -18,8 +18,32 @@ interface TurntableProps {
   onPrevious?: () => void;
   onNext?: () => void;
   showPlayButton?: boolean;
-  dynamicLabel?: boolean;
   className?: string;
+}
+
+function SleeveArtwork({ track }: { track: Track }) {
+  const [index, setIndex] = useState(0);
+  const original = track.coverArtUrl || track.thumbnail;
+  let larger: string | undefined;
+  if (/^https:\/\/(?:lh3\.googleusercontent|yt3\.googleusercontent|yt3\.ggpht)\.com\//.test(original)) {
+    larger = original.replace(/=w(\d+)-h(\d+)(?=-|$)/, (size, width, height) =>
+      Math.min(Number(width), Number(height)) < 1200 ? '=w1200-h1200' : size);
+  } else if (track.platform === 'youtube') {
+    const videoId = original.match(/^https:\/\/i9?\.ytimg\.com\/vi(?:_webp)?\/([\w-]{11})\//)?.[1];
+    if (videoId) larger = 'https://i.ytimg.com/vi/' + videoId + '/maxresdefault.jpg';
+  } else if (/^https:\/\/i\d+\.sndcdn\.com\//.test(original)) {
+    larger = original.replace(/-(?:tiny|small|badge|large|t\d+x\d+)(?=\.(?:jpe?g|png|webp)(?:[?#]|$))/i, '-original');
+  }
+  const sources = Array.from(new Set([larger, original, track.thumbnail].filter(
+    (url): url is string => Boolean(url && !url.startsWith('🎵')),
+  )));
+  const url = sources[index];
+  if (!url) return null;
+  return <img key={url} src={url} alt=""
+    onError={() => setIndex(index + 1)}
+    onLoad={event => {
+      if (url === larger && url !== original && event.currentTarget.naturalWidth < 300) setIndex(index + 1);
+    }} />;
 }
 
 export const Turntable: React.FC<TurntableProps> = ({
@@ -36,14 +60,12 @@ export const Turntable: React.FC<TurntableProps> = ({
   onPrevious,
   onNext,
   showPlayButton = true,
-  dynamicLabel = false,
   className = '',
 }) => {
   const isPlaying = playbackState === 'playing';
   const shouldSpin = isPlaying && nowPlaying !== null;
   const hasTrack = Boolean(nowPlaying?.track?.id && nowPlaying.track.title);
-  const track = nowPlaying?.track;
-  const artwork = track?.coverArtUrl || track?.thumbnail;
+  const track = hasTrack ? nowPlaying?.track : undefined;
   const groovePosition = Number.isFinite(progress) ? Math.min(1, Math.max(0, progress)) : 0;
   const isTracking = hasTrack && (isPlaying || playbackState === 'paused');
   const tonearmAngle = isTracking ? 27 * groovePosition : -12;
@@ -53,17 +75,13 @@ export const Turntable: React.FC<TurntableProps> = ({
       <div className="vw-player-screen__art">
         {videoSleeve}
         <div className="vw-player-screen__sleeve">
-          {artwork && !artwork.startsWith('🎵') && (
-            <img key={artwork} src={artwork} alt="" onError={(event) => { event.currentTarget.hidden = true; }} />
-          )}
+          {track?.id && <SleeveArtwork key={track.id + (track.coverArtUrl || track.thumbnail)} track={track} />}
         </div>
         <div className="vw-turntable" data-playback-state={playbackState}>
           <div className="vw-turntable__body">
             <VinylRecord
-              track={nowPlaying?.track || null}
+              track={track ?? null}
               isPlaying={shouldSpin}
-              coverArtUrl={dynamicLabel ? nowPlaying?.track?.coverArtUrl : undefined}
-              dynamicLabel={dynamicLabel}
             />
             <Tonearm angle={tonearmAngle} />
             <div className="vw-hp-light" aria-hidden="true" data-testid="hp-light" />

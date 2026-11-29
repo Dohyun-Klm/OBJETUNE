@@ -1001,7 +1001,7 @@ function mapYouTubeTrack(video: YouTubeTrackResponse, album?: YouTubeCatalogItem
     isPlayable: true,
     addedAt: new Date().toISOString(),
     isFavorite: false,
-    coverArtUrl: thumbnail,
+    coverArtUrl: album?.thumbnail || thumbnail,
     searchPriority: video.search_priority,
   };
 }

@@ -5,7 +5,6 @@ import './MusicCard.css';
 interface MusicCardProps {
   track: Track;
   onPlay?: (track: Track) => void;
-  onClick?: (track: Track) => void;
   onFavoriteToggle?: (track: Track) => void;
   onAddToQueue?: (track: Track) => void;
   className?: string;
@@ -43,17 +42,10 @@ const Icon: React.FC<{ name: string; className?: string; size?: number; isFavori
 export const MusicCard: React.FC<MusicCardProps> = ({
   track,
   onPlay,
-  onClick,
   onFavoriteToggle,
   onAddToQueue,
   className = '',
 }) => {
-  const handleClick = (e: React.MouseEvent) => {
-    if (e.target === e.currentTarget || (e.target as HTMLElement).closest('.vw-music-card__info')) {
-      onClick?.(track);
-    }
-  };
-
   const handlePlay = (e: React.MouseEvent) => {
     e.stopPropagation();
     onPlay?.(track);
@@ -72,13 +64,7 @@ export const MusicCard: React.FC<MusicCardProps> = ({
   };
 
   return (
-    <div 
-      className={`vw-music-card ${className}`}
-      onClick={handleClick}
-      role="button"
-      tabIndex={0}
-      aria-label={track.title}
-    >
+    <article className={"vw-music-card " + className}>
       <div className="vw-music-card__image">
         {track.thumbnail && !track.thumbnail.startsWith('🎵') && (
           <img key={track.thumbnail} src={track.thumbnail} alt="" loading="lazy"
@@ -120,6 +106,6 @@ export const MusicCard: React.FC<MusicCardProps> = ({
           )}
         </div>
       </div>
-    </div>
+    </article>
   );
 };

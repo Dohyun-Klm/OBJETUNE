@@ -15,7 +15,6 @@ import {
   Track,
   AppMode,
   PlatformFilter,
-  TurntableSettings,
   PlaybackState,
   NowPlaying,
 } from './types';
@@ -25,7 +24,6 @@ import { playerManager } from './services/playerManager';
 import {
   createTrack,
   getAllTracks,
-  setSetting,
   checkTauri,
   getCurrentMode,
   registerMediaShortcuts,
@@ -89,14 +87,14 @@ function App() {
   const [localTracks, setLocalTracks] = useState<Track[]>([]);
 
 
-  // 턴테이블 설정
-  const [turntableSettings, setTurntableSettings] = useState<TurntableSettings>({
-    dynamicVinylLabel: false,
-  });
-
   // 큐 패널 상태
   const [queuePanelOpen, setQueuePanelOpen] = useState(false);
   const [queue, setQueue] = useState<Track[]>([]);
+  const [queueDropTarget, setQueueDropTarget] = useState<string>();
+  const queueDrag = useRef<{ trackId: string; pointerId: number; startY: number; moved: boolean } | undefined>(undefined);
+  const suppressQueueClick = useRef(false);
+  const albumRequest = useRef(false);
+  const playbackIntent = useRef(0);
   const [volume, setVolume] = useState(() => playerManager.getVolume());
 
   // Tauri API 확인 및 초기 데이터 로드
@@ -123,16 +121,6 @@ function App() {
       }
     };
     loadAppData();
-
-    // 로컬스토리지에서 턴테이블 설정 로드
-    try {
-      const savedSettings = localStorage.getItem('turntable-settings');
-      if (savedSettings) {
-        setTurntableSettings(JSON.parse(savedSettings));
-      }
-    } catch {
-      // 로드 실패 시 기본값 사용
-    }
 
     // 글로벌 미디어 단축키 등록
     const shortcutsPromise = registerMediaShortcuts();
@@ -261,9 +249,10 @@ function App() {
     };
   }, []);
 
-  const playTrack = useCallback(async (track: Track, saveNewTrack = false) => {
+  const playTrack = useCallback(async (track: Track, saveNewTrack = false, replacementQueue?: Track[]) => {
     const playerTrackId = playerManager.getCurrentTrack()?.id;
     setError(null);
+    if (replacementQueue) setQueue(replacementQueue);
     const loadedTrack = await playerManager.load(track);
     const metadataChanged = track.title !== loadedTrack.title || track.artist !== loadedTrack.artist
       || track.thumbnail !== loadedTrack.thumbnail || track.coverArtUrl !== loadedTrack.coverArtUrl
@@ -289,16 +278,18 @@ function App() {
     setTimeline(null);
     await playerManager.play();
     setQueue(prev => {
-      const existing = prev.findIndex(item => item.id === loadedTrack.id);
-      if (existing >= 0) return prev.map(item => item.id === loadedTrack.id ? loadedTrack : item);
+      const existing = prev.some(item => item.id === loadedTrack.id);
+      if (existing) return prev.map(item => item.id === loadedTrack.id ? loadedTrack : item);
+      if (replacementQueue) return prev;
       const insertion = prev.findIndex(item => item.id === playerTrackId) + 1;
       return [...prev.slice(0, insertion), loadedTrack, ...prev.slice(insertion)];
     });
   }, []);
 
-  const handlePlay = useCallback(async (track: Track) => {
+  const handlePlay = useCallback(async (track: Track, replacementQueue?: Track[]) => {
+    playbackIntent.current += 1;
     try {
-      await playTrack(track);
+      await playTrack(track, false, replacementQueue);
     } catch (err) {
       setError(err instanceof Error ? err.message : '재생 중 오류가 발생했습니다');
     }
@@ -359,6 +350,7 @@ function App() {
   };
 
   const handleSoundCloudUrlSubmit = async (url: string) => {
+    playbackIntent.current += 1;
     const trackUrl = new URL(url);
     const platformId = trackUrl.hostname.replace(/^www\./, '') + trackUrl.pathname.replace(/\/+$/, '');
     const existingTrack = localTracks.find(track => {
@@ -444,8 +436,10 @@ function App() {
   };
   const handleAddToQueue = (track: Track) => addTracksToQueue([track]);
 
-  const handleAddAlbum = async (album: YouTubeCatalogItem) => {
-    if (addingAlbum) return;
+  const handleAlbum = async (album: YouTubeCatalogItem, play: boolean) => {
+    if (albumRequest.current) return;
+    albumRequest.current = true;
+    const intent = play ? ++playbackIntent.current : playbackIntent.current;
     setAddingAlbum(album.id);
     setAlbumStatus('');
     try {
@@ -454,11 +448,16 @@ function App() {
         setAlbumStatus(album.title + '의 재생 가능한 수록곡이 없습니다.');
         return;
       }
-      addTracksToQueue(tracks);
-      setAlbumStatus(album.title + ' 수록곡을 순서대로 대기열에 추가했습니다.');
+      if (play) {
+        if (intent === playbackIntent.current) await handlePlay(tracks[0], tracks);
+      } else {
+        addTracksToQueue(tracks);
+        setAlbumStatus(album.title + ' 수록곡을 순서대로 대기열에 추가했습니다.');
+      }
     } catch (error) {
       setAlbumStatus(error instanceof Error ? error.message : '앨범을 추가하지 못했습니다.');
     } finally {
+      albumRequest.current = false;
       setAddingAlbum(null);
     }
   };
@@ -475,14 +474,21 @@ function App() {
       return next;
     });
   };
-  // 턴테이블 설정 토글
-  const handleToggleDynamicVinylLabel = () => {
-    const newSettings = { ...turntableSettings, dynamicVinylLabel: !turntableSettings.dynamicVinylLabel };
-    setTurntableSettings(newSettings);
-    localStorage.setItem('turntable-settings', JSON.stringify(newSettings));
+  const updateQueueDrag = (event: React.PointerEvent<HTMLButtonElement>) => {
+    const drag = queueDrag.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    if (!drag.moved && Math.abs(event.clientY - drag.startY) < 6) return;
+    drag.moved = true;
+    suppressQueueClick.current = true;
+    const row = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('[data-queue-track]');
+    const targetId = row?.dataset.queueTrack;
+    setQueueDropTarget(targetId === drag.trackId ? undefined : targetId);
+    return targetId;
+  };
 
-    // Tauri에도 저장
-    setSetting('dynamicVinylLabel', String(!turntableSettings.dynamicVinylLabel));
+  const endQueueDrag = () => {
+    queueDrag.current = undefined;
+    setQueueDropTarget(undefined);
   };
 
   // 턴테이블 모드 핸들러
@@ -518,29 +524,38 @@ function App() {
                 return (
                   <li key={track.id} className="vw-session-queue__row"
                     aria-current={track.id === nowPlaying.track.id ? 'true' : undefined}
-                    onDragOver={event => {
-                      if (event.dataTransfer.types.includes('application/x-objetune-queue')) event.preventDefault();
-                    }}
-                    onDrop={event => {
-                      const draggedId = event.dataTransfer.getData('application/x-objetune-queue');
-                      if (!draggedId) return;
-                      event.preventDefault();
-                      moveQueueTrack(draggedId, track.id);
-                    }}>
-                    <button type="button" className="vw-session-queue__track" draggable
+                    data-queue-track={track.id}
+                    data-drop-target={queueDropTarget === track.id ? 'true' : undefined}>
+                    <button type="button" className="vw-session-queue__track"
                       title="드래그 또는 Alt+↑/↓로 순서 변경"
                       aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
-                      onDragStart={event => {
-                        event.dataTransfer.effectAllowed = 'move';
-                        event.dataTransfer.setData('application/x-objetune-queue', track.id);
+                      onPointerDown={event => {
+                        if (event.button !== 0) return;
+                        suppressQueueClick.current = false;
+                        if (event.pointerType === 'touch') return;
+                        queueDrag.current = { trackId: track.id, pointerId: event.pointerId, startY: event.clientY, moved: false };
+                        event.currentTarget.setPointerCapture(event.pointerId);
                       }}
+                      onPointerMove={updateQueueDrag}
+                      onPointerUp={event => {
+                        const drag = queueDrag.current;
+                        if (drag?.pointerId !== event.pointerId) return;
+                        const targetId = updateQueueDrag(event);
+                        endQueueDrag();
+                        if (targetId) moveQueueTrack(drag.trackId, targetId);
+                      }}
+                      onPointerCancel={endQueueDrag}
+                      onLostPointerCapture={endQueueDrag}
                       onKeyDown={event => {
                         if (!event.altKey || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return;
                         event.preventDefault();
                         const neighbor = queue[index + (event.key === 'ArrowUp' ? -1 : 1)];
                         if (neighbor) moveQueueTrack(track.id, neighbor.id);
                       }}
-                      onClick={() => void handlePlay(track)}>
+                      onClick={event => {
+                        if (!event.detail || !suppressQueueClick.current) void handlePlay(track);
+                        suppressQueueClick.current = false;
+                      }}>
                       <span className="vw-session-queue__art">
                         {artwork && !artwork.startsWith('🎵') && <img key={artwork} src={artwork} alt="" draggable={false}
                           onError={event => { event.currentTarget.hidden = true; }} />}
@@ -583,11 +598,7 @@ function App() {
           {isTurntableMode && (
             <details className="vw-turntable-toolbar__settings">
               <summary aria-label="Turntable settings">설정</summary>
-              <Settings
-                settings={turntableSettings}
-                onToggleDynamicVinylLabel={handleToggleDynamicVinylLabel}
-                className="vw-turntable-settings"
-              />
+              <Settings className="vw-turntable-settings" />
             </details>
           )}
           <div className="vw-mode-switch" role="group" aria-label="화면 모드">
@@ -615,7 +626,6 @@ function App() {
                   onPlayPause={handlePlayPause}
                   onPrevious={previousTrack ? () => handlePlay(previousTrack) : undefined}
                   onNext={nextTrack ? handleNext : undefined}
-                  dynamicLabel={turntableSettings.dynamicVinylLabel}
                   className="vw-turntable--mode"
                 />
                 {error && isTurntableMode && <p className="vw-error vw-lp-error" role="alert">{error}</p>}
@@ -667,6 +677,11 @@ function App() {
                     />
                   )}
 
+                  <SearchCatalog items={catalog} busyAlbum={addingAlbum} onAlbum={handleAlbum}
+                    onArtist={artist => {
+                      setSearchQuery(artist.title);
+                      void handleYouTubeSearch(artist.title);
+                    }} />
                   {/* 결과 목록 */}
                   {filteredTracks.length > 0 && (
                     <>
@@ -676,19 +691,13 @@ function App() {
                         <MusicCard
                           key={track.id}
                           track={track}
-                          onPlay={handlePlay}
-                          onClick={handlePlay}
+                          onPlay={track => void handlePlay(track, [track])}
                           onAddToQueue={handleAddToQueue}
                         />
                       ))}
                       </div>
                     </>
                   )}
-                  <SearchCatalog items={catalog} addingAlbum={addingAlbum} onAddAlbum={handleAddAlbum}
-                    onArtist={artist => {
-                      setSearchQuery(artist.title);
-                      void handleYouTubeSearch(artist.title);
-                    }} />
                   {catalogUnavailable && <p role="status">앨범·아티스트 결과를 불러오지 못했습니다.</p>}
                   {albumStatus && <p role="status">{albumStatus}</p>}
                   {youtubeSearching && <p role="status">검색 중…</p>}
