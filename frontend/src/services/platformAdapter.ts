@@ -58,8 +58,8 @@ class YouTubeAdapter implements PlatformAdapter {
   private isAPILoaded = false;
 
   async search(query: string, limit: number = 10): Promise<PlatformSearchResult[]> {
-    const tracks = await searchYouTubeTracks(query, limit);
-    return tracks.map(track => ({
+    const { tracks } = await searchYouTubeTracks(query);
+    return tracks.slice(0, Math.max(0, limit)).map(track => ({
       id: track.id,
       videoId: track.platformId,
       title: track.title,

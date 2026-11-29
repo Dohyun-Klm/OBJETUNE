@@ -1,11 +1,11 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "OBJETUNE",
+  "productName": "OBJETUNE InnerTube",
   "version": "0.1.0",
-  "identifier": "com.objetune.app",
+  "identifier": "com.objetune.innertube",
   "build": {
     "frontendDist": "../frontend/build",
-    "devUrl": "http://localhost:3000",
+    "devUrl": "http://localhost:3010",
     "beforeDevCommand": "cd frontend && npm start",
     "beforeBuildCommand": "cd frontend && npm run build"
   },
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "OBJETUNE",
+        "title": "OBJETUNE InnerTube",
         "width": 800,
         "height": 600,
         "minWidth": 400,
@@ -34,9 +34,6 @@
   },
   "bundle": {
     "targets": "all",
-    "resources": [
-      "../server/target/release/objetune-api*"
-    ],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

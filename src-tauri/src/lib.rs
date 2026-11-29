@@ -3,74 +3,13 @@
 
 use rusqlite::OptionalExtension;
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
-use std::process::{Child, Command, Stdio};
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
 use once_cell::sync::Lazy;
 use tauri::{Emitter, Manager};
 use tauri_plugin_autostart::ManagerExt;
 
 mod database;
 use database::{Track, Playlist, init_database, DB_CONNECTION};
-
-const API_SERVER_PORT: u16 = 8080;
-
-fn api_server_binary_path(_app: &tauri::AppHandle) -> Option<PathBuf> {
-    let binary_name = if cfg!(windows) { "objetune-api.exe" } else { "objetune-api" };
-
-    #[cfg(debug_assertions)]
-    {
-        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("..")
-            .join("server")
-            .join("target")
-            .join("debug")
-            .join(binary_name);
-        return path.exists().then_some(path);
-    }
-
-    #[cfg(not(debug_assertions))]
-    {
-        _app.path()
-            .resolve(
-                format!("../server/target/release/{binary_name}"),
-                tauri::path::BaseDirectory::Resource,
-            )
-            .ok()
-    }
-}
-
-fn launch_api_server(app: &tauri::AppHandle) -> Option<Child> {
-    if std::net::TcpStream::connect(("127.0.0.1", API_SERVER_PORT)).is_ok() {
-        return None;
-    }
-
-    let Some(binary_path) = api_server_binary_path(app) else {
-        eprintln!("OBJETUNE API server binary is missing; start server separately.");
-        return None;
-    };
-
-    match Command::new(binary_path)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-    {
-        Ok(child) => {
-            for _ in 0..30 {
-                if std::net::TcpStream::connect(("127.0.0.1", API_SERVER_PORT)).is_ok() {
-                    return Some(child);
-                }
-                std::thread::sleep(std::time::Duration::from_millis(100));
-            }
-            Some(child)
-        }
-        Err(error) => {
-            eprintln!("Could not start OBJETUNE API server: {error}");
-            None
-        }
-    }
-}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AppInfo {
@@ -1087,31 +1026,41 @@ async fn move_queue_item(track_id: String, new_position: i64) -> Result<bool, Er
 
 // Database 이니셜라이저
 #[tauri::command]
-fn init_db() -> Result<String, ErrorResponse> {
-    use std::env;
-    use std::fs;
-    
-    let db_path = if cfg!(target_os = "windows") {
-        env::var("APPDATA").unwrap_or_else(|_| "C:\\temp".to_string()) + "\\objetune\\db.sqlite"
-    } else if cfg!(target_os = "macos") {
-        env::var("HOME").unwrap_or_else(|_| "/tmp".to_string()) + "/Library/Application Support/objetune/db.sqlite"
-    } else {
-        env::var("XDG_DATA_HOME").unwrap_or_else(|_| {
-            env::var("HOME").unwrap_or_else(|_| "/tmp".to_string()) + "/.local/share"
-        }) + "/objetune/db.sqlite"
-    };
-    
-    if let Some(parent) = std::path::Path::new(&db_path).parent() {
-        fs::create_dir_all(parent).map_err(|e| ErrorResponse {
-            message: format!("Failed to create database directory: {}", e),
-        })?;
-    }
-    
-    init_database(&db_path).map_err(|e| ErrorResponse { 
-        message: format!("Database initialization failed: {}", e) 
+fn init_db(app: tauri::AppHandle) -> Result<String, ErrorResponse> {
+    let directory = app.path().app_data_dir().map_err(|error| ErrorResponse {
+        message: error.to_string(),
     })?;
-    
-    Ok(db_path)
+    std::fs::create_dir_all(&directory).map_err(|error| ErrorResponse {
+        message: error.to_string(),
+    })?;
+    let db_path = directory.join("db.sqlite");
+    let path = db_path.to_str().ok_or_else(|| ErrorResponse {
+        message: "Invalid app data path".to_owned(),
+    })?;
+    init_database(path)?;
+    Ok(path.to_owned())
+}
+
+#[tauri::command]
+async fn search_youtube(
+    client: tauri::State<'_, objetune_innertube::SearchClient>,
+    query: String,
+    audio_first: bool,
+    continuation: Option<String>,
+) -> Result<objetune_innertube::WebSearchPage, String> {
+    use objetune_innertube::SearchError;
+
+    client.search_web(&query, continuation.as_deref(), audio_first).await.map_err(|error| {
+        match error {
+            SearchError::InvalidQuery => "검색어는 1~256자로 입력해 주세요.".to_owned(),
+            SearchError::InvalidContinuation => "다음 페이지 정보가 만료되었습니다.".to_owned(),
+            SearchError::Http { status, .. } if status.as_u16() == 429 => {
+                "검색 요청이 제한되었습니다. 잠시 후 다시 시도해 주세요.".to_owned()
+            }
+            SearchError::Http { status, .. } => format!("YouTube 검색 실패 ({})", status.as_u16()),
+            _ => "YouTube 검색 응답을 가져오지 못했습니다.".to_owned(),
+        }
+    })
 }
 
 #[tauri::command]
@@ -1500,9 +1449,7 @@ async fn set_minimize_to_tray(enabled: bool) -> Result<bool, ErrorResponse> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let api_server_child = Arc::new(Mutex::new(None::<Child>));
-    let api_server_for_setup = Arc::clone(&api_server_child);
-    
+
     let app = tauri::Builder::default()
         .plugin(
             tauri_plugin_log::Builder::default()
@@ -1517,12 +1464,9 @@ pub fn run() {
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             None,  // --minimized 플래그 제거: 앱 시작 시 창이 보이도록
         ))
-        .setup(move |app| {
-            init_db().map_err(|error| std::io::Error::other(error.message))?;
-
-            if let Some(child) = launch_api_server(app.handle()) {
-                *api_server_for_setup.lock().unwrap() = Some(child);
-            }
+        .setup(|app| {
+            app.manage(objetune_innertube::SearchClient::new()?);
+            init_db(app.handle().clone()).map_err(|error| std::io::Error::other(error.message))?;
 
             // 시스템 트레이 생성
             let icon = app.default_window_icon()
@@ -1599,6 +1543,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             init_db,
+            search_youtube,
             get_app_info,
             get_current_mode,
             set_mode,
@@ -1669,12 +1614,5 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building tauri application");
 
-    app.run(move |_app_handle, event| {
-        if matches!(event, tauri::RunEvent::Exit) {
-            if let Some(mut child) = api_server_child.lock().unwrap().take() {
-                let _ = child.kill();
-                let _ = child.wait();
-            }
-        }
-    });
+    app.run(|_, _| {});
 }

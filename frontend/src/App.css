@@ -223,3 +223,8 @@
     padding-left: 0.65rem;
   }
 }
+
+.vw-search-more {
+  display: block;
+  margin: 1.5rem auto 0;
+}

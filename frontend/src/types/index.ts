@@ -18,6 +18,7 @@ export interface Track {
   isPlayable: boolean;
   addedAt: string; // ISO date string
   isFavorite?: boolean; // 좋아요 표시
+  searchPriority?: number;
   // Dynamic Vinyl Label용 아트워크 URL ( 선택적, 플랫폼에 따라 다름 )
   coverArtUrl?: string;
 }
@@ -39,6 +40,7 @@ export interface PlatformSearchResult {
   coverArtUrl?: string; // Dynamic Vinyl Label용 아트워크 URL
   addedAt?: string; // ISO date string
   isFavorite?: boolean; // 좋아요 표시
+  searchPriority?: number;
 }
 
 // 플레이어 상태 (재생 상태)

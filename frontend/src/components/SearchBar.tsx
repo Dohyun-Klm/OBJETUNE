@@ -131,8 +131,8 @@ export const SearchBar: React.FC<SearchBarProps> = ({
           }}>
             <select className="vw-search-bar__filter" aria-label="YouTube 검색 범위" value={youtubeMode}
               onChange={(event) => onYouTubeModeChange(event.target.value === 'all' ? 'all' : 'music')}>
-              <option value="music">음악</option>
-              <option value="all">전체 영상</option>
+              <option value="music">음원 우선</option>
+              <option value="all">관련도순</option>
             </select>
             <input
               type="search"

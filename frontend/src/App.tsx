@@ -46,6 +46,8 @@ function App() {
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [youtubeMode, setYouTubeMode] = useState<YouTubeSearchMode>('music');
   const [youtubeResults, setYouTubeResults] = useState<Track[] | null>(null);
+  const [youtubeContinuation, setYouTubeContinuation] = useState<string | null>(null);
+  const [youtubeSearching, setYouTubeSearching] = useState(false);
   const youtubeSearchRequest = useRef(0);
   const [platformFilter, setPlatformFilter] = useState<PlatformFilter>('youtube');
 
@@ -298,27 +300,47 @@ function App() {
     }
   }, [playTrack]);
 
-  // YouTube 실제 검색 핸들러
-  const handleYouTubeSearch = async (query: string) => {
+  const handleYouTubeSearch = async (query: string, continuation?: string) => {
     if (!query.trim()) return;
     const request = ++youtubeSearchRequest.current;
     setError(null);
-    setYouTubeResults([]);
+    setYouTubeSearching(true);
+    if (!continuation) {
+      setYouTubeResults([]);
+      setYouTubeContinuation(null);
+    }
     try {
-      const results = await searchYouTubeTracks(query, 10, youtubeMode);
+      const page = await searchYouTubeTracks(query, youtubeMode, continuation);
       if (request !== youtubeSearchRequest.current) return;
-      setYouTubeResults(results);
-      if (results.length === 0) {
+      setYouTubeResults(previous => {
+        const tracks = new Map((continuation ? previous ?? [] : []).map(track => [track.id, track]));
+        for (const track of page.tracks) {
+          const existing = tracks.get(track.id);
+          if (!existing || (track.searchPriority ?? 2) < (existing.searchPriority ?? 2)) tracks.set(track.id, track);
+        }
+        const results = Array.from(tracks.values());
+        return youtubeMode === 'music'
+          ? results.sort((a, b) => (a.searchPriority ?? 2) - (b.searchPriority ?? 2))
+          : results;
+      });
+      setYouTubeContinuation(page.continuation === continuation ? null : page.continuation);
+      if (!continuation && page.tracks.length === 0 && !page.continuation) {
         setError('검색 결과가 없습니다.');
       }
-    } catch (err: any) {
-      if (request === youtubeSearchRequest.current) setError(err.message || '검색 중 오류가 발생했습니다');
+    } catch (err) {
+      if (request === youtubeSearchRequest.current) {
+        setError(err instanceof Error ? err.message : '검색 중 오류가 발생했습니다');
+      }
+    } finally {
+      if (request === youtubeSearchRequest.current) setYouTubeSearching(false);
     }
   };
 
   const clearYouTubeResults = () => {
     youtubeSearchRequest.current += 1;
     setYouTubeResults(null);
+    setYouTubeContinuation(null);
+    setYouTubeSearching(false);
     setError(null);
   };
 
@@ -527,7 +549,7 @@ function App() {
                   )}
 
                   {/* 빈 상태 */}
-                  {!error && filteredTracks.length === 0 && (
+                  {!youtubeSearching && !error && filteredTracks.length === 0 && (
                     <EmptyState
                       title="No music found"
                       description="Try adjusting your search or filter criteria"
@@ -547,6 +569,13 @@ function App() {
                         />
                       ))}
                     </div>
+                  )}
+                  {youtubeSearching && <p role="status">검색 중…</p>}
+                  {youtubeContinuation && (
+                    <button type="button" className="vw-search-bar__submit vw-search-more" disabled={youtubeSearching}
+                      onClick={() => void handleYouTubeSearch(searchQuery.trim(), youtubeContinuation)}>
+                      더 보기
+                    </button>
                   )}
                 </main>
 

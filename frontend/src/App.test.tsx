@@ -68,7 +68,7 @@ describe('App', () => {
   });
 
   it('sends YouTube searches only on submit, with Music as the default', async () => {
-    const search = jest.spyOn(tauriApi, 'searchYouTubeTracks').mockResolvedValue([]);
+    const search = jest.spyOn(tauriApi, 'searchYouTubeTracks').mockResolvedValue({ tracks: [], continuation: null });
     try {
       await act(async () => { render(<App />); });
       const input = screen.getByLabelText('Search music');
@@ -77,11 +77,34 @@ describe('App', () => {
       fireEvent.change(input, { target: { value: '창모' } });
       expect(search).not.toHaveBeenCalled();
       fireEvent.submit(input.closest('form')!);
-      await waitFor(() => expect(search).toHaveBeenCalledWith('창모', 10, 'music'));
+      await waitFor(() => expect(search).toHaveBeenCalledWith('창모', 'music', undefined));
       fireEvent.change(mode, { target: { value: 'all' } });
       expect(search).toHaveBeenCalledTimes(1);
       fireEvent.submit(input.closest('form')!);
-      await waitFor(() => expect(search).toHaveBeenLastCalledWith('창모', 10, 'all'));
+      await waitFor(() => expect(search).toHaveBeenLastCalledWith('창모', 'all', undefined));
+    } finally {
+      search.mockRestore();
+    }
+  });
+
+
+  it('keeps official audio above videos after loading the next page', async () => {
+    const video = { ...mockTracks[0], id: 'youtube-video', title: 'Official music video', searchPriority: 1 };
+    const audio = { ...mockTracks[0], id: 'youtube-audio', title: 'Official release audio', searchPriority: 0 };
+    const search = jest.spyOn(tauriApi, 'searchYouTubeTracks')
+      .mockResolvedValueOnce({ tracks: [video], continuation: 'page-2' })
+      .mockResolvedValueOnce({ tracks: [video, audio], continuation: null });
+    try {
+      await act(async () => { render(<App />); });
+      const input = screen.getByLabelText('Search music');
+      fireEvent.change(input, { target: { value: 'Example' } });
+      fireEvent.submit(input.closest('form')!);
+      fireEvent.click(await screen.findByRole('button', { name: '더 보기' }));
+      const audioTitle = await screen.findByText('Official release audio');
+      const videoTitle = screen.getByText('Official music video');
+      expect(audioTitle.compareDocumentPosition(videoTitle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(search).toHaveBeenLastCalledWith('Example', 'music', 'page-2');
+      expect(screen.queryByRole('button', { name: '더 보기' })).not.toBeInTheDocument();
     } finally {
       search.mockRestore();
     }

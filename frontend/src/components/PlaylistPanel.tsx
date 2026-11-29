@@ -89,11 +89,12 @@ export const PlaylistPanel: React.FC<PlaylistPanelProps> = ({
   const [loadingTracks, setLoadingTracks] = useState(false);
 
   // 로컬 스토리지에서 플레이리스트 데이터 로드 (모킹용)
-  const loadMockPlaylists = () => {
+  const loadMockPlaylists = (): Playlist[] => {
+    const timestamp = new Date().toISOString();
     return [
-      { id: '1', name: 'Favorites', description: 'My favorite tracks', trackCount: 0, updatedAt: Date.now(), created_at: Date.now() },
-      { id: '2', name: 'Recently Added', description: 'Recently added tracks', trackCount: 0, updatedAt: Date.now(), created_at: Date.now() },
-      { id: '3', name: 'Chill Vibes', description: 'Relaxing tracks', trackCount: 0, updatedAt: Date.now(), created_at: Date.now() },
+      { id: '1', name: 'Favorites', description: 'My favorite tracks', trackCount: 0, coverImage: '', createdAt: timestamp, updatedAt: timestamp, isFavorite: false },
+      { id: '2', name: 'Recently Added', description: 'Recently added tracks', trackCount: 0, coverImage: '', createdAt: timestamp, updatedAt: timestamp, isFavorite: false },
+      { id: '3', name: 'Chill Vibes', description: 'Relaxing tracks', trackCount: 0, coverImage: '', createdAt: timestamp, updatedAt: timestamp, isFavorite: false },
     ];
   };
 

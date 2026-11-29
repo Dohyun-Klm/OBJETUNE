@@ -35,7 +35,6 @@ type PlaylistResponse = {
 };
 
 const API_BASE_URL = process.env.REACT_APP_API_BASE_URL || 'http://127.0.0.1:8080';
-const YOUTUBE_API_BASE_URL = process.env.REACT_APP_YOUTUBE_API_BASE_URL || API_BASE_URL;
 
 // Tauri API 사용 가능 여부 캐시 (테스트용으로 리셋 가능)
 // 테스트 환경에서는 null로 초기화하여 캐시를 사용하지 않도록 함
@@ -961,57 +960,60 @@ export async function isMaximized(): Promise<boolean> {
 // Search API
 export type YouTubeSearchMode = 'music' | 'all';
 
-export async function searchYouTubeTracks(query: string, limit = 10, mode: YouTubeSearchMode = 'music'): Promise<Track[]> {
-  if (!(await checkTauri())) {
-    return [];
-  }
+type WebSearchPage = {
+  tracks: Array<{
+    video_id: string;
+    title: string;
+    artist: string | null;
+    duration_seconds: number | null;
+    thumbnail: string | null;
+    url: string;
+    search_priority: number;
+  }>;
+  continuation: string | null;
+};
 
-  // Test environment fallback - filter mock data by query
+export async function searchYouTubeTracks(
+  query: string,
+  mode: YouTubeSearchMode = 'music',
+  continuation?: string,
+): Promise<{ tracks: Track[]; continuation: string | null }> {
+  if (!(await checkTauri())) return { tracks: [], continuation: null };
+
   if (isInTestEnvironment()) {
-    if (!Array.isArray(mockTracksData)) {
-      return [];
-    }
     const lowerQuery = query.toLowerCase();
-    return mockTracksData.filter(
-      t => t.title.toLowerCase().includes(lowerQuery) || t.artist.toLowerCase().includes(lowerQuery)
-    ).slice(0, limit);
-  }
-  
-  const response = await fetch(
-    `${YOUTUBE_API_BASE_URL}/api/v1/youtube/search?${new URLSearchParams({ q: query, limit: String(limit), mode })}`
-  );
-  if (!response.ok) {
-    const error = await response.json().catch(() => null);
-    throw new Error(error?.message || `YouTube 검색 실패 (${response.status})`);
+    const tracks = mockTracksData.filter(
+      t => t.platform === 'youtube' && (t.title.toLowerCase().includes(lowerQuery) || t.artist.toLowerCase().includes(lowerQuery))
+    );
+    return { tracks, continuation: null };
   }
 
-  const data: {
-    results: Array<{
-      video_id: string;
-      title: string;
-      channel_title: string;
-      thumbnail: string;
-      video_url: string;
-      duration_seconds?: number | null;
-    }>;
-  } = await response.json();
-
-  return (Array.isArray(data.results) ? data.results : []).map(video => ({
-    id: `youtube-${video.video_id}`,
-    platform: 'youtube',
-    platformId: video.video_id,
-    title: video.title,
-    artist: video.channel_title,
-    album: '',
-    duration: video.duration_seconds || 0,
-    thumbnail: video.thumbnail,
-    url: video.video_url,
-    embedUrl: `https://www.youtube.com/embed/${video.video_id}`,
-    isPlayable: true,
-    addedAt: new Date().toISOString(),
-    isFavorite: false,
-    coverArtUrl: video.thumbnail,
-  }));
+  let page: WebSearchPage;
+  try {
+    page = await invoke<WebSearchPage>('search_youtube', { query, audioFirst: mode === 'music', continuation });
+  } catch (error) {
+    throw new Error(typeof error === 'string' ? error : 'YouTube 검색에 실패했습니다.');
+  }
+  return {
+    tracks: page.tracks.map(video => ({
+      id: 'youtube-' + video.video_id,
+      platform: 'youtube',
+      platformId: video.video_id,
+      title: video.title,
+      artist: video.artist ?? '',
+      album: '',
+      duration: video.duration_seconds ?? 0,
+      thumbnail: video.thumbnail ?? '',
+      url: video.url,
+      embedUrl: 'https://www.youtube.com/embed/' + video.video_id,
+      isPlayable: true,
+      addedAt: new Date().toISOString(),
+      isFavorite: false,
+      coverArtUrl: video.thumbnail ?? '',
+      searchPriority: video.search_priority,
+    })),
+    continuation: page.continuation,
+  };
 }
 
 export async function searchSoundCloudTracks(query: string, limit?: number): Promise<Track[]> {

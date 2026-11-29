@@ -12,8 +12,8 @@
     "build:api:dev": "cargo build --manifest-path server/Cargo.toml",
     "build:api:release": "cargo build --release --manifest-path server/Cargo.toml",
     "tauri": "tauri",
-    "tauri:dev": "npm run build:api:dev && tauri dev",
-    "tauri:build": "npm run build:api:release && tauri build",
+    "tauri:dev": "tauri dev",
+    "tauri:build": "tauri build",
     "tauri:clean": "tauri clean",
     "test": "npm test --prefix frontend"
   }
