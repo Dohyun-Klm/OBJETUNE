@@ -5,6 +5,8 @@ use std::fmt;
 
 use serde_json::Value;
 
+mod catalog;
+pub use catalog::{CatalogItem, CatalogKind};
 mod client;
 pub use client::{SearchClient, SearchError};
 mod web;
@@ -219,7 +221,20 @@ fn track(
         return None;
     }
 
-    let thumbnail = images.and_then(Value::as_array).and_then(|images| {
+    let thumbnail = thumbnail(images);
+
+    Some(SearchTrack {
+        video_id: id.to_owned(),
+        title: title.to_owned(),
+        artist,
+        thumbnail,
+        url: format!("https://www.youtube.com/watch?v={id}"),
+        duration_seconds,
+    })
+}
+
+fn thumbnail(images: Option<&Value>) -> Option<String> {
+    images.and_then(Value::as_array).and_then(|images| {
         images
             .iter()
             .filter_map(|image| {
@@ -238,15 +253,6 @@ fn track(
             })
             .max_by_key(|(width, _)| *width)
             .map(|(_, url)| url.to_owned())
-    });
-
-    Some(SearchTrack {
-        video_id: id.to_owned(),
-        title: title.to_owned(),
-        artist,
-        thumbnail,
-        url: format!("https://www.youtube.com/watch?v={id}"),
-        duration_seconds,
     })
 }
 

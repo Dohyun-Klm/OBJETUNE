@@ -1041,26 +1041,61 @@ fn init_db(app: tauri::AppHandle) -> Result<String, ErrorResponse> {
     Ok(path.to_owned())
 }
 
+#[derive(Serialize)]
+struct YouTubeSearchResponse {
+    #[serde(flatten)]
+    page: objetune_innertube::WebSearchPage,
+    catalog: Vec<objetune_innertube::CatalogItem>,
+    catalog_unavailable: bool,
+}
+
 #[tauri::command]
 async fn search_youtube(
     client: tauri::State<'_, objetune_innertube::SearchClient>,
     query: String,
     audio_first: bool,
     continuation: Option<String>,
-) -> Result<objetune_innertube::WebSearchPage, String> {
-    use objetune_innertube::SearchError;
+) -> Result<YouTubeSearchResponse, String> {
+    let page = client
+        .search_web(&query, continuation.as_deref(), audio_first)
+        .await
+        .map_err(youtube_search_error)?;
+    let (catalog, catalog_unavailable) = if continuation.is_none() {
+        match client.search_catalog(&query).await {
+            Ok(catalog) => (catalog, false),
+            Err(_) => (Vec::new(), true),
+        }
+    } else {
+        (Vec::new(), false)
+    };
+    Ok(YouTubeSearchResponse { page, catalog, catalog_unavailable })
+}
 
-    client.search_web(&query, continuation.as_deref(), audio_first).await.map_err(|error| {
-        match error {
-            SearchError::InvalidQuery => "검색어는 1~256자로 입력해 주세요.".to_owned(),
-            SearchError::InvalidContinuation => "다음 페이지 정보가 만료되었습니다.".to_owned(),
-            SearchError::Http { status, .. } if status.as_u16() == 429 => {
-                "검색 요청이 제한되었습니다. 잠시 후 다시 시도해 주세요.".to_owned()
-            }
-            SearchError::Http { status, .. } => format!("YouTube 검색 실패 ({})", status.as_u16()),
-            _ => "YouTube 검색 응답을 가져오지 못했습니다.".to_owned(),
+#[tauri::command]
+async fn get_youtube_album_tracks(
+    client: tauri::State<'_, objetune_innertube::SearchClient>,
+    album_id: String,
+) -> Result<Vec<objetune_innertube::SearchTrack>, String> {
+    client.album_tracks(&album_id).await.map_err(|error| {
+        if matches!(&error, objetune_innertube::SearchError::Response(_)) {
+            "앨범 수록곡 목록을 불러오지 못했습니다.".to_owned()
+        } else {
+            youtube_search_error(error)
         }
     })
+}
+
+fn youtube_search_error(error: objetune_innertube::SearchError) -> String {
+    use objetune_innertube::SearchError;
+    match error {
+        SearchError::InvalidQuery => "검색어 또는 앨범 정보가 올바르지 않습니다.".to_owned(),
+        SearchError::InvalidContinuation => "다음 페이지 정보가 만료되었습니다.".to_owned(),
+        SearchError::Http { status, .. } if status.as_u16() == 429 => {
+            "검색 요청이 제한되었습니다. 잠시 후 다시 시도해 주세요.".to_owned()
+        }
+        SearchError::Http { status, .. } => format!("YouTube 검색 실패 ({})", status.as_u16()),
+        _ => "YouTube 검색 응답을 가져오지 못했습니다.".to_owned(),
+    }
 }
 
 #[tauri::command]
@@ -1544,6 +1579,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             init_db,
             search_youtube,
+            get_youtube_album_tracks,
             get_app_info,
             get_current_mode,
             set_mode,

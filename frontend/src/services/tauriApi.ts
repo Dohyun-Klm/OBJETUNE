@@ -960,24 +960,57 @@ export async function isMaximized(): Promise<boolean> {
 // Search API
 export type YouTubeSearchMode = 'music' | 'all';
 
-type WebSearchPage = {
-  tracks: Array<{
-    video_id: string;
-    title: string;
-    artist: string | null;
-    duration_seconds: number | null;
-    thumbnail: string | null;
-    url: string;
-    search_priority: number;
-  }>;
-  continuation: string | null;
+
+type YouTubeTrackResponse = {
+  video_id: string;
+  title: string;
+  artist: string | null;
+  duration_seconds: number | null;
+  thumbnail: string | null;
+  url: string;
+  search_priority?: number;
 };
+
+export type YouTubeCatalogItem = {
+  id: string;
+  title: string;
+  kind: 'album' | 'artist';
+  thumbnail: string | null;
+};
+
+type WebSearchPage = {
+  tracks: YouTubeTrackResponse[];
+  continuation: string | null;
+  catalog?: YouTubeCatalogItem[];
+  catalog_unavailable?: boolean;
+};
+
+function mapYouTubeTrack(video: YouTubeTrackResponse, album?: YouTubeCatalogItem): Track {
+  const thumbnail = video.thumbnail || album?.thumbnail || '';
+  return {
+    id: 'youtube-' + video.video_id,
+    platform: 'youtube',
+    platformId: video.video_id,
+    title: video.title,
+    artist: video.artist ?? '',
+    album: album?.title ?? '',
+    duration: video.duration_seconds ?? 0,
+    thumbnail,
+    url: video.url,
+    embedUrl: 'https://www.youtube.com/embed/' + video.video_id,
+    isPlayable: true,
+    addedAt: new Date().toISOString(),
+    isFavorite: false,
+    coverArtUrl: thumbnail,
+    searchPriority: video.search_priority,
+  };
+}
 
 export async function searchYouTubeTracks(
   query: string,
   mode: YouTubeSearchMode = 'music',
   continuation?: string,
-): Promise<{ tracks: Track[]; continuation: string | null }> {
+): Promise<{ tracks: Track[]; continuation: string | null; catalog?: YouTubeCatalogItem[]; catalogUnavailable?: boolean }> {
   if (!(await checkTauri())) return { tracks: [], continuation: null };
 
   if (isInTestEnvironment()) {
@@ -988,32 +1021,26 @@ export async function searchYouTubeTracks(
     return { tracks, continuation: null };
   }
 
-  let page: WebSearchPage;
   try {
-    page = await invoke<WebSearchPage>('search_youtube', { query, audioFirst: mode === 'music', continuation });
+    const page = await invoke<WebSearchPage>('search_youtube', { query, audioFirst: mode === 'music', continuation });
+    return {
+      tracks: page.tracks.map(track => mapYouTubeTrack(track)),
+      continuation: page.continuation,
+      catalog: page.catalog,
+      catalogUnavailable: page.catalog_unavailable,
+    };
   } catch (error) {
     throw new Error(typeof error === 'string' ? error : 'YouTube 검색에 실패했습니다.');
   }
-  return {
-    tracks: page.tracks.map(video => ({
-      id: 'youtube-' + video.video_id,
-      platform: 'youtube',
-      platformId: video.video_id,
-      title: video.title,
-      artist: video.artist ?? '',
-      album: '',
-      duration: video.duration_seconds ?? 0,
-      thumbnail: video.thumbnail ?? '',
-      url: video.url,
-      embedUrl: 'https://www.youtube.com/embed/' + video.video_id,
-      isPlayable: true,
-      addedAt: new Date().toISOString(),
-      isFavorite: false,
-      coverArtUrl: video.thumbnail ?? '',
-      searchPriority: video.search_priority,
-    })),
-    continuation: page.continuation,
-  };
+}
+
+export async function getYouTubeAlbumTracks(album: YouTubeCatalogItem): Promise<Track[]> {
+  try {
+    const rows = await invoke<YouTubeTrackResponse[]>('get_youtube_album_tracks', { albumId: album.id });
+    return rows.map(track => mapYouTubeTrack(track, album));
+  } catch (error) {
+    throw new Error(typeof error === 'string' ? error : '앨범 수록곡을 불러오지 못했습니다.');
+  }
 }
 
 export async function searchSoundCloudTracks(query: string, limit?: number): Promise<Track[]> {

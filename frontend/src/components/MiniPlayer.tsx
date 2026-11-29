@@ -1,7 +1,7 @@
 import React from 'react';
 import { NowPlaying } from '../types';
 import './MiniPlayer.css';
-import { PlaybackIcon, PlaybackProgress } from './PlaybackControls';
+import { PlaybackIcon, PlaybackProgress, VolumeControl } from './PlaybackControls';
 
 interface MiniPlayerProps {
   nowPlaying: NowPlaying;
@@ -9,13 +9,14 @@ interface MiniPlayerProps {
   position: number;
   duration: number;
   onSeek: (seconds: number) => void;
-  onStop: () => void;
+  volume: number;
+  onVolumeChange: (value: number) => void;
   onNext?: () => void;
   onPrevious?: () => void;
 }
 
 export const MiniPlayer: React.FC<MiniPlayerProps> = ({
-  nowPlaying, onPlayPause, onNext, onPrevious, position, duration, onSeek, onStop,
+  nowPlaying, onPlayPause, onNext, onPrevious, position, duration, onSeek, volume, onVolumeChange,
 }) => {
   const { track, isPlaying } = nowPlaying;
   const playLabel = isPlaying ? '일시정지' : '재생';
@@ -38,12 +39,10 @@ export const MiniPlayer: React.FC<MiniPlayerProps> = ({
         <button type="button" className="vw-mini-player__play" onClick={onPlayPause} disabled={!track.id} aria-label={playLabel} title={playLabel}>
           <PlaybackIcon name={isPlaying ? 'pause' : 'play'} />
         </button>
-        <button type="button" className="vw-mini-player__btn" onClick={onStop} disabled={!track.id} aria-label="정지" title="정지">
-          <PlaybackIcon name="stop" />
-        </button>
         <button type="button" className="vw-mini-player__btn" onClick={onNext} disabled={!onNext} aria-label="다음 곡" title="다음 곡">
           <PlaybackIcon name="next" />
         </button>
+        <VolumeControl volume={volume} onChange={onVolumeChange} />
       </div>
     </div>
   );

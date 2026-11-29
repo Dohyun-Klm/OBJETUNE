@@ -13,10 +13,16 @@
 .vw-music-card__image {
   width: 100%;
   aspect-ratio: 1;
-  background-size: cover;
-  background-position: center;
-  background-repeat: no-repeat;
-  background: linear-gradient(45deg, var(--vw-amber-primary), var(--vw-amber-dark));
+  overflow: hidden;
+  background: var(--vw-bg-secondary);
+}
+
+.vw-music-card__image img:not([hidden]) {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
 }
 
 .vw-card__icon {

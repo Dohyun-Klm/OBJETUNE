@@ -1,7 +1,8 @@
 import React from 'react';
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
 import { setMockData } from './services/tauriApi';
 import * as tauriApi from './services/tauriApi';
+import { playerManager } from './services/playerManager';
 import { mockTracks, mockPlaylists } from './setupTests';
 
 // IMPORTANT: Import App AFTER all jest.mock calls
@@ -184,5 +185,89 @@ describe('App', () => {
     expect(await screen.findByRole('region', { name: 'Turntable' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Blue Moon 대기열에서 제거' }));
     expect(screen.getByText('대기 중인 곡이 없습니다.')).toBeInTheDocument();
+  });
+
+  it('searches tracks, albums and artists together, then queues an album in one-row controls', async () => {
+    const first = { ...mockTracks[0], id: 'album-track-1', title: 'Album track one' };
+    const second = { ...first, id: 'album-track-2', title: 'Album track two' };
+    const search = jest.spyOn(tauriApi, 'searchYouTubeTracks').mockResolvedValue({
+      tracks: [mockTracks[0]], continuation: null,
+      catalog: [
+        { id: 'album-1', kind: 'album', title: 'Example album', thumbnail: null },
+        { id: 'artist-1', kind: 'artist', title: 'Example artist', thumbnail: null },
+      ],
+    });
+    const album = jest.spyOn(tauriApi, 'getYouTubeAlbumTracks').mockResolvedValue([first, second]);
+    try {
+      await act(async () => { render(<App />); });
+      const input = screen.getByLabelText('Search music');
+      fireEvent.change(input, { target: { value: 'Example' } });
+      fireEvent.submit(input.closest('form')!);
+      expect(await screen.findByRole('heading', { name: '음원·영상' })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Example artist' })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Example album 앨범 전체 추가' }));
+      await screen.findByText('Example album 수록곡을 순서대로 대기열에 추가했습니다.');
+      fireEvent.click(screen.getByRole('button', { name: '대기열 2' }));
+      const queue = screen.getByRole('region', { name: '현재 재생목록' });
+      let rows = within(queue).getAllByRole('listitem');
+      expect(rows[0]).toHaveTextContent('Album track one');
+      expect(rows[1]).toHaveTextContent('Album track two');
+      fireEvent.click(within(rows[1]).getByRole('button', { name: 'Album track two 위로 이동' }));
+      rows = within(queue).getAllByRole('listitem');
+      expect(rows[0]).toHaveTextContent('Album track two');
+      fireEvent.click(within(rows[0]).getByRole('button', { name: 'Album track two 대기열에서 제거' }));
+      expect(within(queue).getAllByRole('listitem')).toHaveLength(1);
+    } finally {
+      search.mockRestore();
+      album.mockRestore();
+    }
+  });
+
+  it('reuses the same YouTube mount, volume and queue order when changing modes', async () => {
+    const load = jest.spyOn(playerManager, 'load').mockImplementation(async track => {
+      const mount = document.getElementById('youtube-player-container')!;
+      mount.replaceChildren(document.createElement('iframe'));
+      return track;
+    });
+    const play = jest.spyOn(playerManager, 'play').mockResolvedValue();
+    const pause = jest.spyOn(playerManager, 'pause').mockResolvedValue();
+    const setVolume = jest.spyOn(playerManager, 'setVolume').mockResolvedValue();
+    const first = { ...mockTracks[0], id: 'queue-one', title: 'Queued one', platform: 'youtube' as const };
+    const second = { ...first, id: 'queue-two', title: 'Queued two' };
+    const search = jest.spyOn(tauriApi, 'searchYouTubeTracks').mockResolvedValue({
+      tracks: [first, second], continuation: null,
+    });
+    try {
+      await act(async () => { render(<App />); });
+      const input = screen.getByLabelText('Search music');
+      fireEvent.change(input, { target: { value: 'Queued' } });
+      fireEvent.submit(input.closest('form')!);
+      fireEvent.click(await screen.findByRole('button', { name: 'Add Queued two to queue' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Play Queued one' }));
+      const mount = document.getElementById('youtube-player-container')!;
+      await waitFor(() => expect(mount.querySelector('iframe')).toBeInTheDocument());
+      const frame = mount.querySelector('iframe');
+      expect(mount).not.toBeVisible();
+      fireEvent.change(screen.getByRole('slider', { name: '볼륨' }), { target: { value: '37' } });
+      expect(setVolume).toHaveBeenCalledWith(37);
+      fireEvent.click(screen.getByRole('button', { name: 'LP' }));
+      const lp = await screen.findByRole('region', { name: 'Turntable' });
+      expect(lp).toContainElement(mount);
+      expect(mount).toBeVisible();
+      expect(mount.querySelector('iframe')).toBe(frame);
+      expect(within(lp).getByRole('slider', { name: '볼륨' })).toHaveValue('37');
+      expect(pause).not.toHaveBeenCalled();
+      expect(load).toHaveBeenCalledTimes(1);
+      expect(within(lp).getByRole('button', { name: 'Previous track' })).toBeDisabled();
+      fireEvent.click(within(lp).getByRole('button', { name: 'Next track' }));
+      await waitFor(() => expect(load).toHaveBeenLastCalledWith(second));
+      expect(within(lp).queryByRole('button', { name: 'Stop' })).not.toBeInTheDocument();
+    } finally {
+      load.mockRestore();
+      play.mockRestore();
+      pause.mockRestore();
+      setVolume.mockRestore();
+      search.mockRestore();
+    }
   });
 });

@@ -79,10 +79,12 @@ export const MusicCard: React.FC<MusicCardProps> = ({
       tabIndex={0}
       aria-label={track.title}
     >
-      <div 
-        className="vw-music-card__image"
-        style={{ backgroundImage: track.thumbnail && !track.thumbnail.startsWith('🎵') ? `url("${track.thumbnail}")` : undefined }}
-      />
+      <div className="vw-music-card__image">
+        {track.thumbnail && !track.thumbnail.startsWith('🎵') && (
+          <img key={track.thumbnail} src={track.thumbnail} alt="" loading="lazy"
+            onError={event => { event.currentTarget.hidden = true; }} />
+        )}
+      </div>
       <div className="vw-music-card__info">
         <h3 className="vw-music-card__title">{track.title}</h3>
         <p className="vw-music-card__artist">{track.artist}</p>

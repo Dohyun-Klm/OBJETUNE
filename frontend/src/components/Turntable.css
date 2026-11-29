@@ -242,3 +242,41 @@
     transition: none;
   }
 }
+
+.vw-turntable-container--video {
+  grid-template-columns: minmax(0, 46rem) minmax(0, 23rem);
+}
+.vw-player-screen__art--video {
+  display: grid;
+  grid-template-columns: minmax(200px, 1fr) minmax(0, 1.05fr);
+  align-items: center;
+  gap: clamp(0.75rem, 2.6vw, 2rem);
+  width: 100%;
+  aspect-ratio: auto;
+}
+.vw-player-screen__art--video .vw-player-screen__sleeve,
+.vw-player-screen__art--video .vw-turntable {
+  position: relative;
+  inset: auto;
+  width: 100%;
+}
+.vw-player-screen__art--video .vw-player-screen__sleeve {
+  aspect-ratio: 16 / 9;
+  min-height: 200px;
+  background: #000;
+}
+@container (max-width: 960px) {
+  .vw-turntable-container--video {
+    grid-template-columns: minmax(0, 42rem);
+    align-content: start;
+  }
+}
+@container (max-width: 560px) {
+  .vw-player-screen__art--video {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+  }
+  .vw-player-screen__art--video .vw-turntable {
+    width: min(80%, 18rem);
+  }
+}

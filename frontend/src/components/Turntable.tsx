@@ -1,7 +1,7 @@
 import React from 'react';
 import { VinylRecord } from './VinylRecord';
 import { NowPlaying, PlaybackState } from '../types';
-import { PlaybackIcon, PlaybackProgress } from './PlaybackControls';
+import { PlaybackIcon, PlaybackProgress, VolumeControl } from './PlaybackControls';
 import { Tonearm } from './Tonearm';
 
 interface TurntableProps {
@@ -11,7 +11,10 @@ interface TurntableProps {
   position?: number;
   duration?: number;
   onSeek?: (seconds: number) => void;
-  onStop?: () => void;
+  videoSleeve?: React.ReactNode;
+  showVideo?: boolean;
+  volume?: number;
+  onVolumeChange?: (value: number) => void;
   onPlayPause: () => void;
   onPrevious?: () => void;
   onNext?: () => void;
@@ -27,7 +30,10 @@ export const Turntable: React.FC<TurntableProps> = ({
   position = 0,
   duration = 0,
   onSeek,
-  onStop,
+  videoSleeve,
+  showVideo = false,
+  volume = 100,
+  onVolumeChange,
   onPlayPause,
   onPrevious,
   onNext,
@@ -45,10 +51,11 @@ export const Turntable: React.FC<TurntableProps> = ({
   const tonearmAngle = isTracking ? 27 * groovePosition : -12;
 
   return (
-    <section className={`vw-turntable-container ${className}`} aria-label="Turntable">
-      <div className="vw-player-screen__art">
-        <div className="vw-player-screen__sleeve" aria-hidden="true">
-          {artwork && !artwork.startsWith('🎵') && (
+    <section className={`vw-turntable-container ${showVideo ? 'vw-turntable-container--video' : ''} ${className}`} aria-label="Turntable">
+      <div className={`vw-player-screen__art${showVideo ? ' vw-player-screen__art--video' : ''}`}>
+        <div className="vw-player-screen__sleeve">
+          {videoSleeve}
+          {!showVideo && artwork && !artwork.startsWith('🎵') && (
             <img key={artwork} src={artwork} alt="" onError={(event) => { event.currentTarget.hidden = true; }} />
           )}
         </div>
@@ -74,18 +81,16 @@ export const Turntable: React.FC<TurntableProps> = ({
         </header>
         {onSeek && <PlaybackProgress key={track?.id} position={position} duration={duration} onSeek={onSeek} />}
         <div className="vw-player-controls" role="group" aria-label="Playback controls">
-          {onPrevious && (
             <button
               className="vw-player-controls__secondary"
               type="button"
               onClick={onPrevious}
-              disabled={!hasTrack}
+              disabled={!onPrevious}
               aria-label="Previous track"
               title="이전 곡"
             >
               <PlaybackIcon name="previous" />
             </button>
-          )}
           {showPlayButton && (
             <button
               className="vw-player-controls__primary"
@@ -98,24 +103,17 @@ export const Turntable: React.FC<TurntableProps> = ({
               <PlaybackIcon name={isPlaying ? 'pause' : 'play'} />
             </button>
           )}
-          {onStop && (
-            <button className="vw-player-controls__secondary" type="button" onClick={onStop}
-              disabled={!hasTrack} aria-label="Stop" title="정지">
-              <PlaybackIcon name="stop" />
-            </button>
-          )}
-          {onNext && (
             <button
               className="vw-player-controls__secondary"
               type="button"
               onClick={onNext}
-              disabled={!hasTrack}
+              disabled={!onNext}
               aria-label="Next track"
               title="다음 곡"
             >
               <PlaybackIcon name="next" />
             </button>
-          )}
+          {onVolumeChange && <VolumeControl volume={volume} onChange={onVolumeChange} />}
         </div>
       </div>
     </section>

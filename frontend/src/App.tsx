@@ -4,6 +4,7 @@ import './styles/vintage-walnut.css';
 import './components/Turntable.css';
 import './components/VinylRecord.css';
 import { SearchBar } from './components/SearchBar';
+import { SearchCatalog } from './components/SearchCatalog';
 import { MusicCard } from './components/MusicCard';
 import { MiniPlayer } from './components/MiniPlayer';
 import { EmptyState } from './components/EmptyState';
@@ -30,8 +31,8 @@ import {
   registerMediaShortcuts,
   unregisterMediaShortcuts
 } from './services/tauriApi';
-import { searchYouTubeTracks } from './services/tauriApi';
-import type { YouTubeSearchMode } from './services/tauriApi';
+import { getYouTubeAlbumTracks, searchYouTubeTracks } from './services/tauriApi';
+import type { YouTubeCatalogItem, YouTubeSearchMode } from './services/tauriApi';
 
 // Tauri API는 동적으로 가져오기 (테스트 환경에서 모킹 가능)
 // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -48,6 +49,10 @@ function App() {
   const [youtubeResults, setYouTubeResults] = useState<Track[] | null>(null);
   const [youtubeContinuation, setYouTubeContinuation] = useState<string | null>(null);
   const [youtubeSearching, setYouTubeSearching] = useState(false);
+  const [catalog, setCatalog] = useState<YouTubeCatalogItem[]>([]);
+  const [catalogUnavailable, setCatalogUnavailable] = useState(false);
+  const [addingAlbum, setAddingAlbum] = useState<string | null>(null);
+  const [albumStatus, setAlbumStatus] = useState('');
   const youtubeSearchRequest = useRef(0);
   const [platformFilter, setPlatformFilter] = useState<PlatformFilter>('youtube');
 
@@ -93,6 +98,7 @@ function App() {
   // 큐 패널 상태
   const [queuePanelOpen, setQueuePanelOpen] = useState(false);
   const [queue, setQueue] = useState<Track[]>([]);
+  const [volume, setVolume] = useState(() => playerManager.getVolume());
 
   // Tauri API 확인 및 초기 데이터 로드
   useEffect(() => {
@@ -308,6 +314,9 @@ function App() {
     if (!continuation) {
       setYouTubeResults([]);
       setYouTubeContinuation(null);
+      setCatalog([]);
+      setCatalogUnavailable(false);
+      setAlbumStatus('');
     }
     try {
       const page = await searchYouTubeTracks(query, youtubeMode, continuation);
@@ -324,7 +333,11 @@ function App() {
           : results;
       });
       setYouTubeContinuation(page.continuation === continuation ? null : page.continuation);
-      if (!continuation && page.tracks.length === 0 && !page.continuation) {
+      if (!continuation) {
+        setCatalog(page.catalog ?? []);
+        setCatalogUnavailable(Boolean(page.catalogUnavailable));
+      }
+      if (!continuation && page.tracks.length === 0 && !page.continuation && !page.catalog?.length) {
         setError('검색 결과가 없습니다.');
       }
     } catch (err) {
@@ -341,6 +354,9 @@ function App() {
     setYouTubeResults(null);
     setYouTubeContinuation(null);
     setYouTubeSearching(false);
+    setCatalog([]);
+    setCatalogUnavailable(false);
+    setAlbumStatus('');
     setError(null);
   };
 
@@ -401,15 +417,9 @@ function App() {
     }
   };
 
-  const handleStop = async () => {
-    try {
-      await playerManager.stop();
-      setNowPlaying(prev => ({ ...prev, isPlaying: false }));
-      setTurntablePlaybackState('stopped');
-      setTimeline({ track: turntableTrack, position: 0, duration });
-    } catch {
-      setError('재생을 정지하지 못했습니다.');
-    }
+  const handleVolumeChange = (value: number) => {
+    setVolume(value);
+    void playerManager.setVolume(value).catch(() => setError('볼륨을 조절하지 못했습니다.'));
   };
 
   const currentQueueIndex = queue.findIndex(track => track.id === nowPlaying.track.id);
@@ -425,8 +435,45 @@ function App() {
     return () => end.unsubscribe();
   }, [handleNext]);
 
-  const handleAddToQueue = (track: Track) => {
-    setQueue(prev => prev.some(item => item.id === track.id) ? prev : [...prev, track]);
+  const addTracksToQueue = (tracks: Track[]) => {
+    setQueue(previous => {
+      const combined = new Map(previous.map(track => [track.id, track]));
+      for (const track of tracks) {
+        if (!combined.has(track.id)) combined.set(track.id, track);
+      }
+      return Array.from(combined.values());
+    });
+  };
+  const handleAddToQueue = (track: Track) => addTracksToQueue([track]);
+
+  const handleAddAlbum = async (album: YouTubeCatalogItem) => {
+    if (addingAlbum) return;
+    setAddingAlbum(album.id);
+    setAlbumStatus('');
+    try {
+      const tracks = await getYouTubeAlbumTracks(album);
+      if (!tracks.length) {
+        setAlbumStatus(album.title + '의 재생 가능한 수록곡이 없습니다.');
+        return;
+      }
+      addTracksToQueue(tracks);
+      setAlbumStatus(album.title + ' 수록곡을 순서대로 대기열에 추가했습니다.');
+    } catch (error) {
+      setAlbumStatus(error instanceof Error ? error.message : '앨범을 추가하지 못했습니다.');
+    } finally {
+      setAddingAlbum(null);
+    }
+  };
+
+  const moveQueueTrack = (trackId: string, direction: -1 | 1) => {
+    setQueue(previous => {
+      const index = previous.findIndex(track => track.id === trackId);
+      const target = index + direction;
+      if (index < 0 || target < 0 || target >= previous.length) return previous;
+      const next = [...previous];
+      [next[index], next[target]] = [next[target], next[index]];
+      return next;
+    });
   };
   // 턴테이블 설정 토글
   const handleToggleDynamicVinylLabel = () => {
@@ -487,13 +534,9 @@ function App() {
             </button>
           </div>
         </header>
-        <div className={`vw-playback-workspace${showYouTubePlayer ? ' vw-playback-workspace--video' : ''}`}>
-          <aside className="vw-youtube-dock" hidden={!showYouTubePlayer} aria-label="YouTube 공식 플레이어">
-            <div id="youtube-player-container" />
-            {error && isTurntableMode && <p className="vw-youtube-dock__error" role="alert">{error}</p>}
-          </aside>
+        <div className="vw-playback-workspace">
           <div className="vw-playback-screen">
-            {isTurntableMode && (
+            <div className="vw-turntable-view" hidden={!isTurntableMode}>
               <Turntable
                   nowPlaying={nowPlaying}
                   playbackState={turntablePlaybackState}
@@ -501,14 +544,18 @@ function App() {
                   position={position}
                   duration={duration}
                   onSeek={handleSeek}
-                  onStop={handleStop}
+                  showVideo={showYouTubePlayer}
+                  videoSleeve={<div id="youtube-player-container" hidden={!showYouTubePlayer} aria-label="YouTube 공식 플레이어" />}
+                  volume={volume}
+                  onVolumeChange={handleVolumeChange}
                   onPlayPause={handlePlayPause}
                   onPrevious={previousTrack ? () => handlePlay(previousTrack) : undefined}
                   onNext={nextTrack ? handleNext : undefined}
                   dynamicLabel={turntableSettings.dynamicVinylLabel}
                   className="vw-turntable--mode"
                 />
-            )}
+                {error && isTurntableMode && <p className="vw-error vw-lp-error" role="alert">{error}</p>}
+            </div>
 
             {/* 라이브러리 모드 뷰 */}
             {!isTurntableMode && (
@@ -549,7 +596,7 @@ function App() {
                   )}
 
                   {/* 빈 상태 */}
-                  {!youtubeSearching && !error && filteredTracks.length === 0 && (
+                  {!youtubeSearching && !error && filteredTracks.length === 0 && catalog.length === 0 && (
                     <EmptyState
                       title="No music found"
                       description="Try adjusting your search or filter criteria"
@@ -558,7 +605,9 @@ function App() {
 
                   {/* 결과 목록 */}
                   {filteredTracks.length > 0 && (
-                    <div className="vw-library-grid">
+                    <>
+                      {youtubeResults && <h2 className="vw-track-results-title">음원·영상</h2>}
+                      <div className="vw-library-grid">
                       {filteredTracks.map(track => (
                         <MusicCard
                           key={track.id}
@@ -568,8 +617,16 @@ function App() {
                           onAddToQueue={handleAddToQueue}
                         />
                       ))}
-                    </div>
+                      </div>
+                    </>
                   )}
+                  <SearchCatalog items={catalog} addingAlbum={addingAlbum} onAddAlbum={handleAddAlbum}
+                    onArtist={artist => {
+                      setSearchQuery(artist.title);
+                      void handleYouTubeSearch(artist.title);
+                    }} />
+                  {catalogUnavailable && <p role="status">앨범·아티스트 결과를 불러오지 못했습니다.</p>}
+                  {albumStatus && <p role="status">{albumStatus}</p>}
                   {youtubeSearching && <p role="status">검색 중…</p>}
                   {youtubeContinuation && (
                     <button type="button" className="vw-search-bar__submit vw-search-more" disabled={youtubeSearching}
@@ -585,7 +642,8 @@ function App() {
                   position={position}
                   duration={duration}
                   onSeek={handleSeek}
-                  onStop={handleStop}
+                  volume={volume}
+                  onVolumeChange={handleVolumeChange}
                   onPlayPause={handlePlayPause}
                   onNext={nextTrack ? handleNext : undefined}
                   onPrevious={previousTrack ? () => handlePlay(previousTrack) : undefined}
@@ -598,15 +656,18 @@ function App() {
           {queuePanelOpen && (
             <section id="session-queue" className="vw-session-queue__panel" aria-label="현재 재생목록">
               <h2>현재 재생목록</h2>
-              {nowPlaying.track.id && <p>현재 곡 · {nowPlaying.track.title}</p>}
-              {upcoming.length === 0 ? <p>대기 중인 곡이 없습니다.</p> : (
+              {queue.length === 0 ? <p>대기 중인 곡이 없습니다.</p> : (
                 <ol>
-                  {upcoming.map(track => (
-                    <li key={track.id}>
-                      <button type="button" onClick={() => handlePlay(track)}>{track.title}</button>
+                  {queue.map((track, index) => (
+                    <li key={track.id} className="vw-session-queue__row" aria-current={track.id === nowPlaying.track.id ? 'true' : undefined}>
+                      <button type="button" className="vw-session-queue__track" title={track.title + ' · ' + track.artist}
+                        onClick={() => void handlePlay(track)}>{track.title}<span> · {track.artist}</span></button>
+                      <button type="button" disabled={index === 0} aria-label={`${track.title} 위로 이동`}
+                        onClick={() => moveQueueTrack(track.id, -1)}>↑</button>
+                      <button type="button" disabled={index === queue.length - 1} aria-label={`${track.title} 아래로 이동`}
+                        onClick={() => moveQueueTrack(track.id, 1)}>↓</button>
                       <button type="button" aria-label={`${track.title} 대기열에서 제거`} onClick={() =>
-                        setQueue(prev => prev.filter(item => item.id !== track.id))
-                      }>×</button>
+                        setQueue(prev => prev.filter(item => item.id !== track.id))}>×</button>
                     </li>
                   ))}
                 </ol>
@@ -614,7 +675,7 @@ function App() {
             </section>
           )}
           <button type="button" className="vw-session-queue__toggle" aria-expanded={queuePanelOpen} aria-controls={queuePanelOpen ? 'session-queue' : undefined}
-            aria-label={`대기열${upcoming.length ? ` ${upcoming.length}` : ''}`} title={queuePanelOpen ? '대기열 닫기' : '대기열 열기'}
+            aria-label={`대기열${queue.length ? ` ${queue.length}` : ''}`} title={queuePanelOpen ? '대기열 닫기' : '대기열 열기'}
             onClick={() => setQueuePanelOpen(prev => !prev)}>
             <PlaybackIcon name="queue" />
           </button>

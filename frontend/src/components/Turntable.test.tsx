@@ -76,7 +76,7 @@ describe('Turntable', () => {
 
   it('does not show play button when showPlayButton is false', () => {
     render(<Turntable nowPlaying={mockNowPlaying} playbackState="playing" onPlayPause={() => {}} showPlayButton={false} />);
-    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^(play|pause)$/i })).not.toBeInTheDocument();
   });
 
   it('renders vinyl record when track is playing', () => {

@@ -33,3 +33,17 @@
 .vw-player-screen__details .vw-playback-progress {
   margin-top: 1rem;
 }
+
+.vw-playback-volume {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 0.3rem;
+  margin-inline-start: 0.25rem;
+  color: var(--vw-text-secondary);
+}
+.vw-playback-volume input {
+  width: clamp(2.6rem, 7vw, 5rem);
+  margin: 0;
+  accent-color: var(--vw-amber-primary);
+}

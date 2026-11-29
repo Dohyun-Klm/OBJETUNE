@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::fmt;
 use std::sync::OnceLock;
 use std::time::Duration;
@@ -7,10 +8,12 @@ use reqwest::{Client, Request, Response, StatusCode, redirect};
 use serde_json::{Value, json};
 use tokio::sync::OnceCell;
 
-use crate::{SearchMode, SearchPage, UnknownSearchResponse, parse_response};
+use crate::catalog::{CatalogItem, parse_album_page, parse_catalog, valid_album_id};
+use crate::{SearchMode, SearchPage, SearchTrack, UnknownSearchResponse, parse_response};
 
 use crate::web::{WebSearchPage, parse_web_search};
 
+const ALBUM_URL: &str = "https://music.youtube.com/youtubei/v1/browse?prettyPrint=false";
 const WEB_SEARCH_URL: &str = "https://www.youtube.com/youtubei/v1/search?prettyPrint=false";
 const WEB_VERSION: &str = "2.20260623.01.00";
 const BOOTSTRAP_URL: &str = "https://music.youtube.com/sw.js_data";
@@ -145,6 +148,65 @@ impl SearchClient {
         parse_web_search(&response, audio_first).map_err(SearchError::Response)
     }
 
+    pub async fn search_catalog(&self, query: &str) -> Result<Vec<CatalogItem>, SearchError> {
+        let request = self.build_request(query, SearchMode::Mixed)?;
+        let response = self
+            .http
+            .execute(request)
+            .await
+            .map_err(SearchError::Transport)?;
+        let body: Value = successful_response(response)?
+            .json()
+            .await
+            .map_err(SearchError::Transport)?;
+        self.remember_visitor(
+            body.pointer("/responseContext/visitorData")
+                .and_then(Value::as_str),
+        );
+        Ok(parse_catalog(&body))
+    }
+
+    pub async fn album_tracks(&self, album_id: &str) -> Result<Vec<SearchTrack>, SearchError> {
+        if !valid_album_id(album_id) {
+            return Err(SearchError::InvalidQuery);
+        }
+        let mut tracks = Vec::new();
+        let mut seen_tracks = HashSet::new();
+        let mut seen_cursors = HashSet::new();
+        let mut cursor: Option<String> = None;
+        loop {
+            let mut body = self.music_context();
+            if let Some(token) = &cursor {
+                body["continuation"] = json!(token);
+            } else {
+                body["browseId"] = json!(album_id);
+            }
+            let response = self
+                .music_request(ALBUM_URL, body)
+                .send()
+                .await
+                .map_err(SearchError::Transport)?;
+            let value: Value = successful_response(response)?
+                .json()
+                .await
+                .map_err(SearchError::Transport)?;
+            let page = parse_album_page(&value).map_err(SearchError::Response)?;
+            tracks.extend(
+                page.tracks
+                    .into_iter()
+                    .filter(|track| seen_tracks.insert(track.video_id.clone())),
+            );
+            let Some(token) = page.continuation else {
+                break;
+            };
+            if !seen_cursors.insert(token.clone()) {
+                return Err(SearchError::InvalidContinuation);
+            }
+            cursor = Some(token);
+        }
+        Ok(tracks)
+    }
+
     async fn bootstrap_visitor(&self) -> Result<(), SearchError> {
         let response = self
             .http
@@ -167,7 +229,7 @@ impl SearchClient {
         }
     }
 
-    fn build_request(&self, query: &str, mode: SearchMode) -> Result<Request, SearchError> {
+    fn music_context(&self) -> Value {
         let mut body = json!({
             "context": {
                 "client": {
@@ -176,29 +238,43 @@ impl SearchClient {
                     "hl": SEARCH_LANGUAGE,
                     "gl": SEARCH_CATALOG
                 }
-            },
-            "query": query
+            }
         });
-        // These values encode the provider's Songs and Videos filters.
-        match mode {
-            SearchMode::Mixed => {}
-            SearchMode::Songs => body["params"] = json!("EgWKAQIIAWoKEAkQBRAKEAMQBA%3D%3D"),
-            SearchMode::Videos => body["params"] = json!("EgWKAQIQAWoKEAkQChAFEAMQBA%3D%3D"),
+        if let Some(visitor) = self.visitor.get() {
+            body["context"]["client"]["visitorData"] = json!(visitor);
         }
+        body
+    }
 
+    fn music_request(&self, url: &str, body: Value) -> reqwest::RequestBuilder {
         let mut request = self
             .http
-            .post(SEARCH_URL)
+            .post(url)
             .header("accept", "application/json")
             .header(ACCEPT_LANGUAGE, "en-US,en;q=0.9")
             .header("x-goog-api-format-version", "1")
             .header("x-youtube-client-name", CLIENT_ID)
             .header("x-youtube-client-version", CLIENT_VERSION);
-        if let Some(visitor) = self.visitor.get() {
-            body["context"]["client"]["visitorData"] = json!(visitor);
-            request = request.header(VISITOR_HEADER, visitor.as_str());
+        if let Some(visitor) = body
+            .pointer("/context/client/visitorData")
+            .and_then(Value::as_str)
+        {
+            request = request.header(VISITOR_HEADER, visitor);
         }
-        request.json(&body).build().map_err(SearchError::Transport)
+        request.json(&body)
+    }
+
+    fn build_request(&self, query: &str, mode: SearchMode) -> Result<Request, SearchError> {
+        let mut body = self.music_context();
+        body["query"] = json!(checked_query(query)?);
+        match mode {
+            SearchMode::Mixed => {}
+            SearchMode::Songs => body["params"] = json!("EgWKAQIIAWoKEAkQBRAKEAMQBA%3D%3D"),
+            SearchMode::Videos => body["params"] = json!("EgWKAQIQAWoKEAkQChAFEAMQBA%3D%3D"),
+        }
+        self.music_request(SEARCH_URL, body)
+            .build()
+            .map_err(SearchError::Transport)
     }
 }
 

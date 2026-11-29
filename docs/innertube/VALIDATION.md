@@ -75,3 +75,14 @@ Windows 실행 파일을 빌드했으며 설치와 실제 IFrame 재생은 하�
 ## 2026-11-29 · NSIS 릴리스 패키지
 
 Tauri CLI에서 `cargo tauri build --ci --bundles nsis -- --offline`을 실행했다. 프런트엔드 프로덕션 빌드와 x64 NSIS 패키지 생성이 통과했다. 패키지 이름은 `OBJETUNE InnerTube_0.1.0_x64-setup.exe`이며, 공식 앱과 구분되는 이름과 식별자 `com.objetune.innertube`를 사용한다. 별도 개발 포트는 프런트엔드 실행 스크립트에 설정했다.
+
+## 2026-11-29 · 통합 검색, LP 플레이어와 대기열
+
+| 검사 | 결과 |
+|---|---|
+| React | TypeScript 검사와 36개 테스트가 통과했다. 앨범 전체 추가, 대기열 순서 변경과 삭제, 모드 전환 시 플레이어 DOM 및 볼륨 유지, 대기열 기준 다음 곡을 Mock으로 검증했다. |
+| Rust | 오프라인 테스트 17개와 InnerTube 모듈 Clippy가 통과했다. |
+| 공개 검색 | `창모`에서 앨범 3개와 아티스트 3개를 받았다. 《Boyhood》의 12곡을 첫 곡 `wish`부터 공급자 순서로 조회했다. `Daft Punk Get Lucky`에서 공식 오디오 1위와 다음 페이지 새 결과 20개를 확인했다. `창모 METEOR`의 배급사 오디오는 표본 응답에 없었다. |
+| Windows | React 프로덕션 빌드와 Tauri 릴리스 실행 파일 빌드가 통과했다. 기존 SQLite 구조체 경고 2개가 남아 있다. |
+
+설치 앱의 실제 YouTube·SoundCloud 재생, 모드 전환 중 오디오, 검색 카드의 화면 표시를 다시 확인하지 않았다. 공식 Worktree의 HEAD와 작업 상태는 작업 전과 일치했다.

@@ -6,7 +6,7 @@ const paths = {
   next: 'M16 5h2v14h-2zM6 5l10 7-10 7z',
   play: 'M7 4v16l13-8z',
   pause: 'M7 5h3v14H7zM14 5h3v14h-3z',
-  stop: 'M6 6h12v12H6z',
+  volume: 'M3 9v6h4l5 4V5L7 9H3zm12 0v6a3 3 0 0 0 0-6zm2-3v2a5 5 0 0 1 0 8v2a7 7 0 0 0 0-12z',
   queue: 'M3 5h18v2H3zM3 11h12v2H3zM3 17h12v2H3zM17 12v8l5-4z',
 };
 
@@ -68,5 +68,15 @@ export function PlaybackProgress({ position, duration, onSeek }: {
       />
       <span aria-hidden="true">{formatTime(end)}</span>
     </div>
+  );
+}
+
+export function VolumeControl({ volume, onChange }: { volume: number; onChange: (value: number) => void }) {
+  return (
+    <label className="vw-playback-volume" title="볼륨">
+      <PlaybackIcon name="volume" />
+      <input type="range" min={0} max={100} value={volume} aria-label="볼륨"
+        aria-valuetext={volume + '%'} onChange={event => onChange(event.currentTarget.valueAsNumber)} />
+    </label>
   );
 }

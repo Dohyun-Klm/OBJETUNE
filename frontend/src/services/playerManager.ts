@@ -131,7 +131,8 @@ class PlayerManager implements PlayerManagerInterface {
             rel: 0,
           },
           events: {
-            onReady: () => {
+            onReady: event => {
+              event?.target?.setVolume?.(this.volume);
               this.notify('ready', { track: this.currentTrack });
               resolve();
             },
@@ -190,6 +191,7 @@ class PlayerManager implements PlayerManagerInterface {
           widget.bind(events.PLAY_PROGRESS, updatePosition);
           if (events.SEEK) widget.bind(events.SEEK, updatePosition);
           widget.bind(events.READY, () => {
+            widget.setVolume?.(this.volume);
             widget.getCurrentSound((sound: SoundCloudSound | null) => {
               if (this.soundcloudWidget !== widget) return;
               const title = sound?.title?.trim();
@@ -397,7 +399,7 @@ class PlayerManager implements PlayerManagerInterface {
     if (this.currentTrack?.platform === 'youtube' && this.youtubePlayer) {
       this.youtubePlayer.setVolume(this.volume);
     } else if (this.currentTrack?.platform === 'soundcloud' && this.soundcloudWidget) {
-      this.soundcloudWidget.setVolume(this.volume * 100);
+      this.soundcloudWidget.setVolume(this.volume);
     }
     
     this.notify('volumeChange', { volume: this.volume });
