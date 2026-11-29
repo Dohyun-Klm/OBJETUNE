@@ -86,3 +86,9 @@ Tauri CLI에서 `cargo tauri build --ci --bundles nsis -- --offline`을 실행�
 | Windows | React 프로덕션 빌드와 Tauri 릴리스 실행 파일 빌드가 통과했다. 기존 SQLite 구조체 경고 2개가 남아 있다. |
 
 설치 앱의 실제 YouTube·SoundCloud 재생, 모드 전환 중 오디오, 검색 카드의 화면 표시를 다시 확인하지 않았다. 공식 Worktree의 HEAD와 작업 상태는 작업 전과 일치했다.
+
+## 2026-11-29 · 라이브러리 큐와 LP 커버 배치
+
+- TypeScript와 React 테스트 36개, 프런트엔드 프로덕션 빌드가 통과했다.
+- 헤드리스 Edge에서 Tauri IPC와 YouTube IFrame을 Mock으로 실행했다. 가로 1226px와 518px에서 큐 버튼이 가려지지 않고, 곡 정보가 두 줄로 나오며, LP가 커버 가로 폭의 약 62%와 겹치는 것을 확인했다. 모드를 바꿔도 동일한 숨김 iframe이 유지됐다.
+- 설치 앱과 실제 YouTube 영상 재생은 이번 변경에서 실행하지 않았다.

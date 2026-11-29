@@ -58,7 +58,6 @@ function App() {
 
   // 로딩 및 오류 상태
   const [error, setError] = useState<string | null>(null);
-  const [showYouTubePlayer, setShowYouTubePlayer] = useState(false);
 
   // 현재 재생 상태 - 빈 상태에서 시작
   const [nowPlaying, setNowPlaying] = useState<NowPlaying>({
@@ -265,7 +264,6 @@ function App() {
   const playTrack = useCallback(async (track: Track, saveNewTrack = false) => {
     const playerTrackId = playerManager.getCurrentTrack()?.id;
     setError(null);
-    setShowYouTubePlayer(track.platform === 'youtube');
     const loadedTrack = await playerManager.load(track);
     const metadataChanged = track.title !== loadedTrack.title || track.artist !== loadedTrack.artist
       || track.thumbnail !== loadedTrack.thumbnail || track.coverArtUrl !== loadedTrack.coverArtUrl
@@ -465,13 +463,15 @@ function App() {
     }
   };
 
-  const moveQueueTrack = (trackId: string, direction: -1 | 1) => {
+  const moveQueueTrack = (trackId: string, targetId: string) => {
+    if (trackId === targetId) return;
     setQueue(previous => {
-      const index = previous.findIndex(track => track.id === trackId);
-      const target = index + direction;
-      if (index < 0 || target < 0 || target >= previous.length) return previous;
+      const source = previous.findIndex(track => track.id === trackId);
+      const target = previous.findIndex(track => track.id === targetId);
+      if (source < 0 || target < 0) return previous;
       const next = [...previous];
-      [next[index], next[target]] = [next[target], next[index]];
+      const [track] = next.splice(source, 1);
+      next.splice(target, 0, track);
       return next;
     });
   };
@@ -505,6 +505,71 @@ function App() {
       playerManager.destroy();
     };
   }, []);
+
+  const sessionQueue = (
+    <div className="vw-session-queue">
+      {queuePanelOpen && (
+        <section id="session-queue" className="vw-session-queue__panel" aria-label="현재 재생목록">
+          <h2>현재 재생목록</h2>
+          {queue.length === 0 ? <p>대기 중인 곡이 없습니다.</p> : (
+            <ol>
+              {queue.map((track, index) => {
+                const artwork = track.coverArtUrl || track.thumbnail;
+                return (
+                  <li key={track.id} className="vw-session-queue__row"
+                    aria-current={track.id === nowPlaying.track.id ? 'true' : undefined}
+                    onDragOver={event => {
+                      if (event.dataTransfer.types.includes('application/x-objetune-queue')) event.preventDefault();
+                    }}
+                    onDrop={event => {
+                      const draggedId = event.dataTransfer.getData('application/x-objetune-queue');
+                      if (!draggedId) return;
+                      event.preventDefault();
+                      moveQueueTrack(draggedId, track.id);
+                    }}>
+                    <button type="button" className="vw-session-queue__track" draggable
+                      title="드래그 또는 Alt+↑/↓로 순서 변경"
+                      aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+                      onDragStart={event => {
+                        event.dataTransfer.effectAllowed = 'move';
+                        event.dataTransfer.setData('application/x-objetune-queue', track.id);
+                      }}
+                      onKeyDown={event => {
+                        if (!event.altKey || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return;
+                        event.preventDefault();
+                        const neighbor = queue[index + (event.key === 'ArrowUp' ? -1 : 1)];
+                        if (neighbor) moveQueueTrack(track.id, neighbor.id);
+                      }}
+                      onClick={() => void handlePlay(track)}>
+                      <span className="vw-session-queue__art">
+                        {artwork && !artwork.startsWith('🎵') && <img key={artwork} src={artwork} alt="" draggable={false}
+                          onError={event => { event.currentTarget.hidden = true; }} />}
+                      </span>
+                      <span className="vw-session-queue__info">
+                        <span className="vw-session-queue__title">{track.title}</span>
+                        <span className="vw-session-queue__artist">{track.artist}</span>
+                      </span>
+                    </button>
+                    <button type="button" className="vw-session-queue__remove" title="대기열에서 제거"
+                      aria-label={track.title + ' 대기열에서 제거'}
+                      onClick={() => setQueue(prev => prev.filter(item => item.id !== track.id))}>×</button>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+        </section>
+      )}
+      <button type="button" className="vw-session-queue__toggle" aria-expanded={queuePanelOpen}
+        aria-controls={queuePanelOpen ? 'session-queue' : undefined}
+        aria-label={'대기열' + (queue.length ? ' ' + queue.length : '')}
+        title={queuePanelOpen ? '대기열 닫기' : '대기열 열기'}
+        onClick={() => setQueuePanelOpen(prev => !prev)}>
+        <PlaybackIcon name="queue" />
+        <span>대기열</span>
+      </button>
+    </div>
+  );
 
   return (
     <div className="vw-root">
@@ -544,8 +609,7 @@ function App() {
                   position={position}
                   duration={duration}
                   onSeek={handleSeek}
-                  showVideo={showYouTubePlayer}
-                  videoSleeve={<div id="youtube-player-container" hidden={!showYouTubePlayer} aria-label="YouTube 공식 플레이어" />}
+                  videoSleeve={<div id="youtube-player-container" aria-hidden="true" />}
                   volume={volume}
                   onVolumeChange={handleVolumeChange}
                   onPlayPause={handlePlayPause}
@@ -645,6 +709,7 @@ function App() {
                   volume={volume}
                   onVolumeChange={handleVolumeChange}
                   onPlayPause={handlePlayPause}
+                  queueControl={sessionQueue}
                   onNext={nextTrack ? handleNext : undefined}
                   onPrevious={previousTrack ? () => handlePlay(previousTrack) : undefined}
                 />
@@ -652,34 +717,7 @@ function App() {
             )}
           </div>
         </div>
-        <div className="vw-session-queue">
-          {queuePanelOpen && (
-            <section id="session-queue" className="vw-session-queue__panel" aria-label="현재 재생목록">
-              <h2>현재 재생목록</h2>
-              {queue.length === 0 ? <p>대기 중인 곡이 없습니다.</p> : (
-                <ol>
-                  {queue.map((track, index) => (
-                    <li key={track.id} className="vw-session-queue__row" aria-current={track.id === nowPlaying.track.id ? 'true' : undefined}>
-                      <button type="button" className="vw-session-queue__track" title={track.title + ' · ' + track.artist}
-                        onClick={() => void handlePlay(track)}>{track.title}<span> · {track.artist}</span></button>
-                      <button type="button" disabled={index === 0} aria-label={`${track.title} 위로 이동`}
-                        onClick={() => moveQueueTrack(track.id, -1)}>↑</button>
-                      <button type="button" disabled={index === queue.length - 1} aria-label={`${track.title} 아래로 이동`}
-                        onClick={() => moveQueueTrack(track.id, 1)}>↓</button>
-                      <button type="button" aria-label={`${track.title} 대기열에서 제거`} onClick={() =>
-                        setQueue(prev => prev.filter(item => item.id !== track.id))}>×</button>
-                    </li>
-                  ))}
-                </ol>
-              )}
-            </section>
-          )}
-          <button type="button" className="vw-session-queue__toggle" aria-expanded={queuePanelOpen} aria-controls={queuePanelOpen ? 'session-queue' : undefined}
-            aria-label={`대기열${queue.length ? ` ${queue.length}` : ''}`} title={queuePanelOpen ? '대기열 닫기' : '대기열 열기'}
-            onClick={() => setQueuePanelOpen(prev => !prev)}>
-            <PlaybackIcon name="queue" />
-          </button>
-        </div>
+        {isTurntableMode && sessionQueue}
       </div>
     </div>
   );

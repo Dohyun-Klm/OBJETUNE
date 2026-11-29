@@ -12,7 +12,6 @@ interface TurntableProps {
   duration?: number;
   onSeek?: (seconds: number) => void;
   videoSleeve?: React.ReactNode;
-  showVideo?: boolean;
   volume?: number;
   onVolumeChange?: (value: number) => void;
   onPlayPause: () => void;
@@ -31,7 +30,6 @@ export const Turntable: React.FC<TurntableProps> = ({
   duration = 0,
   onSeek,
   videoSleeve,
-  showVideo = false,
   volume = 100,
   onVolumeChange,
   onPlayPause,
@@ -51,11 +49,11 @@ export const Turntable: React.FC<TurntableProps> = ({
   const tonearmAngle = isTracking ? 27 * groovePosition : -12;
 
   return (
-    <section className={`vw-turntable-container ${showVideo ? 'vw-turntable-container--video' : ''} ${className}`} aria-label="Turntable">
-      <div className={`vw-player-screen__art${showVideo ? ' vw-player-screen__art--video' : ''}`}>
+    <section className={'vw-turntable-container ' + className} aria-label="Turntable">
+      <div className="vw-player-screen__art">
+        {videoSleeve}
         <div className="vw-player-screen__sleeve">
-          {videoSleeve}
-          {!showVideo && artwork && !artwork.startsWith('🎵') && (
+          {artwork && !artwork.startsWith('🎵') && (
             <img key={artwork} src={artwork} alt="" onError={(event) => { event.currentTarget.hidden = true; }} />
           )}
         </div>

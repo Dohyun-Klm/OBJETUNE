@@ -13,10 +13,11 @@ interface MiniPlayerProps {
   onVolumeChange: (value: number) => void;
   onNext?: () => void;
   onPrevious?: () => void;
+  queueControl?: React.ReactNode;
 }
 
 export const MiniPlayer: React.FC<MiniPlayerProps> = ({
-  nowPlaying, onPlayPause, onNext, onPrevious, position, duration, onSeek, volume, onVolumeChange,
+  nowPlaying, onPlayPause, onNext, onPrevious, position, duration, onSeek, volume, onVolumeChange, queueControl,
 }) => {
   const { track, isPlaying } = nowPlaying;
   const playLabel = isPlaying ? '일시정지' : '재생';
@@ -44,6 +45,7 @@ export const MiniPlayer: React.FC<MiniPlayerProps> = ({
         </button>
         <VolumeControl volume={volume} onChange={onVolumeChange} />
       </div>
+      {queueControl}
     </div>
   );
 };

@@ -179,16 +179,17 @@ describe('App', () => {
       render(<App />);
     });
     fireEvent.click(screen.getByRole('button', { name: 'Add Blue Moon to queue' }));
-    fireEvent.click(screen.getByRole('button', { name: '대기열 1' }));
-    expect(screen.getByRole('region', { name: '현재 재생목록' })).toBeInTheDocument();
+    const mini = screen.getByRole('region', { name: 'Mini player' });
+    fireEvent.click(within(mini).getByRole('button', { name: '대기열 1' }));
+    expect(within(mini).getByRole('region', { name: '현재 재생목록' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'LP' }));
     expect(await screen.findByRole('region', { name: 'Turntable' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Blue Moon 대기열에서 제거' }));
     expect(screen.getByText('대기 중인 곡이 없습니다.')).toBeInTheDocument();
   });
 
-  it('searches tracks, albums and artists together, then queues an album in one-row controls', async () => {
-    const first = { ...mockTracks[0], id: 'album-track-1', title: 'Album track one' };
+  it('searches tracks, albums and artists together, then queues an album with artwork and compact controls', async () => {
+    const first = { ...mockTracks[0], id: 'album-track-1', title: 'Album track one', coverArtUrl: '/album-cover.jpg' };
     const second = { ...first, id: 'album-track-2', title: 'Album track two' };
     const search = jest.spyOn(tauriApi, 'searchYouTubeTracks').mockResolvedValue({
       tracks: [mockTracks[0]], continuation: null,
@@ -210,9 +211,20 @@ describe('App', () => {
       fireEvent.click(screen.getByRole('button', { name: '대기열 2' }));
       const queue = screen.getByRole('region', { name: '현재 재생목록' });
       let rows = within(queue).getAllByRole('listitem');
-      expect(rows[0]).toHaveTextContent('Album track one');
-      expect(rows[1]).toHaveTextContent('Album track two');
-      fireEvent.click(within(rows[1]).getByRole('button', { name: 'Album track two 위로 이동' }));
+      expect(within(rows[0]).getByText(first.title)).toHaveClass('vw-session-queue__title');
+      expect(within(rows[0]).getByText(first.artist)).toHaveClass('vw-session-queue__artist');
+      expect(rows[0].querySelector('img')).toHaveAttribute('src', first.coverArtUrl);
+      expect(within(rows[0]).getAllByRole('button')).toHaveLength(2);
+      const trackButton = within(rows[1]).getByRole('button', { name: 'Album track two ' + second.artist });
+      const dataTransfer = { types: ['application/x-objetune-queue'], setData: jest.fn(), getData: jest.fn().mockReturnValue(second.id) };
+      fireEvent.dragStart(trackButton, { dataTransfer });
+      expect(dataTransfer.setData).toHaveBeenCalledWith('application/x-objetune-queue', second.id);
+      fireEvent.drop(rows[0], { dataTransfer });
+      rows = within(queue).getAllByRole('listitem');
+      expect(rows[0]).toHaveTextContent('Album track two');
+      fireEvent.keyDown(trackButton, { key: 'ArrowDown', altKey: true });
+      expect(within(queue).getAllByRole('listitem')[1]).toHaveTextContent('Album track two');
+      fireEvent.keyDown(trackButton, { key: 'ArrowUp', altKey: true });
       rows = within(queue).getAllByRole('listitem');
       expect(rows[0]).toHaveTextContent('Album track two');
       fireEvent.click(within(rows[0]).getByRole('button', { name: 'Album track two 대기열에서 제거' }));
@@ -232,7 +244,7 @@ describe('App', () => {
     const play = jest.spyOn(playerManager, 'play').mockResolvedValue();
     const pause = jest.spyOn(playerManager, 'pause').mockResolvedValue();
     const setVolume = jest.spyOn(playerManager, 'setVolume').mockResolvedValue();
-    const first = { ...mockTracks[0], id: 'queue-one', title: 'Queued one', platform: 'youtube' as const };
+    const first = { ...mockTracks[0], id: 'queue-one', title: 'Queued one', coverArtUrl: '/queued-cover.jpg', platform: 'youtube' as const };
     const second = { ...first, id: 'queue-two', title: 'Queued two' };
     const search = jest.spyOn(tauriApi, 'searchYouTubeTracks').mockResolvedValue({
       tracks: [first, second], continuation: null,
@@ -248,12 +260,16 @@ describe('App', () => {
       await waitFor(() => expect(mount.querySelector('iframe')).toBeInTheDocument());
       const frame = mount.querySelector('iframe');
       expect(mount).not.toBeVisible();
+      const mini = screen.getByRole('region', { name: 'Mini player' });
+      expect(await within(mini).findByText(first.title)).toHaveClass('vw-mini-player__title');
+      expect(within(mini).getByText(first.artist)).toHaveClass('vw-mini-player__artist');
       fireEvent.change(screen.getByRole('slider', { name: '볼륨' }), { target: { value: '37' } });
       expect(setVolume).toHaveBeenCalledWith(37);
       fireEvent.click(screen.getByRole('button', { name: 'LP' }));
       const lp = await screen.findByRole('region', { name: 'Turntable' });
       expect(lp).toContainElement(mount);
-      expect(mount).toBeVisible();
+      expect(mount).toHaveAttribute('aria-hidden', 'true');
+      expect(mount.nextElementSibling?.querySelector('img')).toHaveAttribute('src', first.coverArtUrl);
       expect(mount.querySelector('iframe')).toBe(frame);
       expect(within(lp).getByRole('slider', { name: '볼륨' })).toHaveValue('37');
       expect(pause).not.toHaveBeenCalled();

@@ -104,11 +104,19 @@
   z-index: 30;
 }
 
+.vw-session-queue__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  white-space: nowrap;
+}
+
 .vw-session-queue__panel {
+  box-sizing: border-box;
   position: absolute;
   right: 0;
   bottom: calc(100% + 0.5rem);
-  width: min(22rem, calc(100vw - 1.6rem));
+  width: min(25rem, calc(100vw - 1.6rem));
   max-height: min(24rem, calc(100dvh - 8rem));
   overflow: auto;
   overflow-wrap: anywhere;
@@ -130,15 +138,73 @@
 }
 
 .vw-session-queue__panel ol {
-  padding-left: 1.35rem;
+  display: grid;
+  gap: 0.4rem;
+  padding: 0;
+  list-style: none;
 }
 
-.vw-session-queue__panel li + li {
-  margin-top: 0.25rem;
+.vw-session-queue__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.35rem;
 }
 
-.vw-session-queue__panel li button + button {
-  margin-left: 0.25rem;
+.vw-session-queue .vw-session-queue__track {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 2.35rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.3rem;
+  text-align: left;
+}
+
+.vw-session-queue__art {
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 0.25rem;
+  background: var(--vw-gradient-walnut);
+}
+
+.vw-session-queue__art img:not([hidden]) {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.vw-session-queue__info {
+  min-width: 0;
+  display: grid;
+  gap: 0.15rem;
+}
+
+.vw-session-queue__title,
+.vw-session-queue__artist {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vw-session-queue__title {
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.vw-session-queue__artist {
+  color: var(--vw-text-secondary);
+  font-size: 0.72rem;
+}
+
+.vw-session-queue .vw-session-queue__remove {
+  min-width: 2.2rem;
+  font-size: 1rem;
+}
+
+.vw-session-queue__row[aria-current='true'] .vw-session-queue__track {
+  border-color: var(--vw-amber-dark);
 }
 
 @media (max-width: 768px) {
@@ -187,46 +253,9 @@
   min-height: 0;
   position: relative;
 }
-#youtube-player-container:not([hidden]),
-#youtube-player-container iframe {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-.vw-player-screen__sleeve #youtube-player-container {
-  position: absolute;
-  inset: 0;
-}
 .vw-lp-error {
   position: absolute;
   inset: auto 1rem 1rem;
-}
-.vw-session-queue__panel ol {
-  padding: 0;
-  list-style: none;
-}
-.vw-session-queue__row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) repeat(3, auto);
-  align-items: center;
-  gap: 0.25rem;
-}
-.vw-session-queue__row .vw-session-queue__track {
-  min-width: 0;
-  text-align: left;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.vw-session-queue__row .vw-session-queue__track span {
-  color: var(--vw-text-secondary);
-}
-.vw-session-queue__row button:disabled {
-  opacity: 0.35;
-  cursor: default;
-}
-.vw-session-queue__row[aria-current="true"] .vw-session-queue__track {
-  border-color: var(--vw-amber-dark);
 }
 
 .vw-catalog {
