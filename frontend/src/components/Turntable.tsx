@@ -63,12 +63,11 @@ export const Turntable: React.FC<TurntableProps> = ({
   className = '',
 }) => {
   const isPlaying = playbackState === 'playing';
-  const shouldSpin = isPlaying && nowPlaying !== null;
   const hasTrack = Boolean(nowPlaying?.track?.id && nowPlaying.track.title);
   const track = hasTrack ? nowPlaying?.track : undefined;
   const groovePosition = Number.isFinite(progress) ? Math.min(1, Math.max(0, progress)) : 0;
-  const isTracking = hasTrack && (isPlaying || playbackState === 'paused');
-  const tonearmAngle = isTracking ? 27 * groovePosition : -12;
+  const isTracking = hasTrack && isPlaying;
+  const tonearmAngle = isTracking ? 3 + 22 * groovePosition : -12;
 
   return (
     <section className={'vw-turntable-container ' + className} aria-label="Turntable">
@@ -79,10 +78,7 @@ export const Turntable: React.FC<TurntableProps> = ({
         </div>
         <div className="vw-turntable" data-playback-state={playbackState}>
           <div className="vw-turntable__body">
-            <VinylRecord
-              track={track ?? null}
-              isPlaying={shouldSpin}
-            />
+            <VinylRecord isPlaying={isTracking} />
             <Tonearm angle={tonearmAngle} />
             <div className="vw-hp-light" aria-hidden="true" data-testid="hp-light" />
           </div>

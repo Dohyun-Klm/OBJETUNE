@@ -8,7 +8,6 @@ import { SearchCatalog } from './components/SearchCatalog';
 import { MusicCard } from './components/MusicCard';
 import { MiniPlayer } from './components/MiniPlayer';
 import { EmptyState } from './components/EmptyState';
-import { Settings } from './components/Settings';
 import { Turntable } from './components/Turntable';
 import { PlaybackIcon } from './components/PlaybackControls';
 import {
@@ -18,7 +17,8 @@ import {
   PlaybackState,
   NowPlaying,
 } from './types';
-import { loadSoundCloudAPI } from './services/platformAdapter';
+import { parseSoundCloudUrl, readSoundCloudItem } from './services/soundCloudLibrary';
+import type { SoundCloudCollection } from './services/soundCloudLibrary';
 import { setMode as setTauriMode } from './services/tauriApi';
 import { playerManager } from './services/playerManager';
 import {
@@ -37,6 +37,8 @@ import type { YouTubeCatalogItem, YouTubeSearchMode } from './services/tauriApi'
 const tauriWindow = typeof window !== 'undefined' && (window as any).__TAURI_INTEGRATION__
   ? require('@tauri-apps/api/window')
   : null;
+
+const soundCloudCollectionKey = 'soundcloud-library-collections';
 
 function App() {
   // 앱 상태
@@ -85,16 +87,31 @@ function App() {
 
   // 로컬 트랙 및 플레이리스트
   const [localTracks, setLocalTracks] = useState<Track[]>([]);
+  const [soundCloudCollections, setSoundCloudCollections] = useState<SoundCloudCollection[]>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(soundCloudCollectionKey) || '[]');
+      return Array.isArray(saved) ? saved : [];
+    } catch {
+      return [];
+    }
+  });
 
 
   // 큐 패널 상태
   const [queuePanelOpen, setQueuePanelOpen] = useState(false);
   const [queue, setQueue] = useState<Track[]>([]);
+  const queueRef = useRef<Track[]>([]);
+  const updateQueue = useCallback((update: (previous: Track[]) => Track[]) => {
+    const next = update(queueRef.current);
+    queueRef.current = next;
+    setQueue(next);
+  }, []);
   const [queueDropTarget, setQueueDropTarget] = useState<string>();
   const queueDrag = useRef<{ trackId: string; pointerId: number; startY: number; moved: boolean } | undefined>(undefined);
   const suppressQueueClick = useRef(false);
   const albumRequest = useRef(false);
   const playbackIntent = useRef(0);
+  const playbackPending = useRef(Promise.resolve());
   const [volume, setVolume] = useState(() => playerManager.getVolume());
 
   // Tauri API 확인 및 초기 데이터 로드
@@ -141,7 +158,9 @@ function App() {
   }, []);
 
   // 필터링된 트랙 목록
+  const visibleCatalog = platformFilter === 'soundcloud' ? soundCloudCollections : catalog;
   const filteredTracks: Track[] = youtubeResults ?? localTracks.filter(track => {
+    if (platformFilter === 'soundcloud' && track.platform !== 'soundcloud') return false;
     const matchesSearch = track.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
                           track.artist.toLowerCase().includes(searchQuery.toLowerCase()) ||
                           track.album.toLowerCase().includes(searchQuery.toLowerCase());
@@ -173,19 +192,6 @@ function App() {
     const timer = window.setInterval(updatePosition, turntablePlaybackState === 'playing' ? 250 : 500);
     return () => window.clearInterval(timer);
   }, [turntableTrack, turntablePlaybackState]);
-
-  // 플랫폼 API 로드
-  useEffect(() => {
-    const loadAPIs = async () => {
-      try {
-        // SoundCloud API 로드
-        await loadSoundCloudAPI();
-      } catch (err) {
-        console.error('플러그인 로드 실패:', err);
-      }
-    };
-    loadAPIs();
-  }, []);
 
   // PlayerManager 상태 구독
   useEffect(() => {
@@ -249,23 +255,11 @@ function App() {
     };
   }, []);
 
-  const playTrack = useCallback(async (track: Track, saveNewTrack = false, replacementQueue?: Track[]) => {
-    const playerTrackId = playerManager.getCurrentTrack()?.id;
+  const playTrack = useCallback(async (track: Track, intent: number) => {
     setError(null);
-    if (replacementQueue) setQueue(replacementQueue);
+    setTurntablePlaybackState('loading');
     const loadedTrack = await playerManager.load(track);
-    const metadataChanged = track.title !== loadedTrack.title || track.artist !== loadedTrack.artist
-      || track.thumbnail !== loadedTrack.thumbnail || track.coverArtUrl !== loadedTrack.coverArtUrl
-      || track.duration !== loadedTrack.duration;
-
-    if (loadedTrack.platform === 'soundcloud' && (saveNewTrack || metadataChanged)) {
-      const saved = await createTrack(loadedTrack);
-      if (!saved) throw new Error('SoundCloud 트랙을 라이브러리에 저장하지 못했습니다.');
-      setLocalTracks(prev => prev.some(item => item.id === loadedTrack.id)
-        ? prev.map(item => item.id === loadedTrack.id ? { ...loadedTrack, isFavorite: item.isFavorite } : item)
-        : [...prev, loadedTrack]);
-    }
-
+    if (intent !== playbackIntent.current) return;
     setNowPlaying(prev => ({
       ...prev,
       track: loadedTrack,
@@ -276,24 +270,26 @@ function App() {
     setTurntablePlaybackState('paused');
     seekGraceUntil.current = 0;
     setTimeline(null);
+    updateQueue(previous => previous.map(item => item.id === loadedTrack.id ? loadedTrack : item));
     await playerManager.play();
-    setQueue(prev => {
-      const existing = prev.some(item => item.id === loadedTrack.id);
-      if (existing) return prev.map(item => item.id === loadedTrack.id ? loadedTrack : item);
-      if (replacementQueue) return prev;
-      const insertion = prev.findIndex(item => item.id === playerTrackId) + 1;
-      return [...prev.slice(0, insertion), loadedTrack, ...prev.slice(insertion)];
-    });
-  }, []);
+  }, [updateQueue]);
 
   const handlePlay = useCallback(async (track: Track, replacementQueue?: Track[]) => {
-    playbackIntent.current += 1;
+    const intent = ++playbackIntent.current;
+    if (replacementQueue) updateQueue(() => replacementQueue);
+    const request = playbackPending.current.then(() => (
+      intent === playbackIntent.current ? playTrack(track, intent) : undefined
+    ));
+    playbackPending.current = request.catch(() => {});
     try {
-      await playTrack(track, false, replacementQueue);
+      await request;
     } catch (err) {
+      if (intent !== playbackIntent.current) return;
       setError(err instanceof Error ? err.message : '재생 중 오류가 발생했습니다');
+      setTurntablePlaybackState('stopped');
+      setNowPlaying(previous => ({ ...previous, isPlaying: false }));
     }
-  }, [playTrack]);
+  }, [playTrack, updateQueue]);
 
   const handleYouTubeSearch = async (query: string, continuation?: string) => {
     if (!query.trim()) return;
@@ -350,34 +346,34 @@ function App() {
   };
 
   const handleSoundCloudUrlSubmit = async (url: string) => {
-    playbackIntent.current += 1;
-    const trackUrl = new URL(url);
-    const platformId = trackUrl.hostname.replace(/^www\./, '') + trackUrl.pathname.replace(/\/+$/, '');
-    const existingTrack = localTracks.find(track => {
+    const item = await readSoundCloudItem(url);
+    if ('collection' in item) {
+      const updated = [...soundCloudCollections.filter(entry => entry.id !== item.collection.id), item.collection];
+      localStorage.setItem(soundCloudCollectionKey, JSON.stringify(updated));
+      setSoundCloudCollections(updated);
+      const warning = item.collection.unavailable
+        ? ' 불러올 수 없는 곡 ' + item.collection.unavailable + '개를 제외했습니다.' : '';
+      setAlbumStatus(item.collection.title + '을(를) 라이브러리에 등록했습니다.' + warning);
+      return;
+    }
+
+    const existing = localTracks.find(track => {
       if (track.platform !== 'soundcloud') return false;
       try {
-        const savedUrl = new URL(track.url);
-        return savedUrl.hostname.replace(/^www\./, '') + savedUrl.pathname.replace(/\/+$/, '') === platformId;
+        return parseSoundCloudUrl(track.url).url === item.track.url;
       } catch {
         return false;
       }
     });
-
-    setError(null);
-    await playTrack(existingTrack ?? {
-      id: `soundcloud-${platformId}`,
-      platform: 'soundcloud',
-      platformId,
-      title: '',
-      artist: 'SoundCloud',
-      album: '',
-      duration: 0,
-      thumbnail: '',
-      url: trackUrl.href,
-      embedUrl: `https://w.soundcloud.com/player/?url=${encodeURIComponent(trackUrl.href)}`,
-      isPlayable: true,
-      addedAt: new Date().toISOString(),
-    }, !existingTrack);
+    const saved = await createTrack({
+      ...item.track,
+      platformId: existing?.platformId || item.track.platformId,
+    });
+    if (!saved) throw new Error('SoundCloud 트랙을 라이브러리에 저장하지 못했습니다.');
+    setLocalTracks(previous => existing
+      ? previous.map(track => track.id === existing.id ? { ...saved, isFavorite: track.isFavorite } : track)
+      : [...previous.filter(track => track.id !== saved.id), saved]);
+    setAlbumStatus(saved.title + '을(를) 라이브러리에 등록했습니다.');
   };
 
   // 재생/일시정지 토글
@@ -426,24 +422,26 @@ function App() {
   }, [handleNext]);
 
   const addTracksToQueue = (tracks: Track[]) => {
-    setQueue(previous => {
+    const wasEmpty = queueRef.current.length === 0;
+    updateQueue(previous => {
       const combined = new Map(previous.map(track => [track.id, track]));
       for (const track of tracks) {
         if (!combined.has(track.id)) combined.set(track.id, track);
       }
       return Array.from(combined.values());
     });
+    if (wasEmpty && queueRef.current[0]) void handlePlay(queueRef.current[0]);
   };
   const handleAddToQueue = (track: Track) => addTracksToQueue([track]);
 
-  const handleAlbum = async (album: YouTubeCatalogItem, play: boolean) => {
+  const handleAlbum = async (album: YouTubeCatalogItem | SoundCloudCollection, play: boolean) => {
     if (albumRequest.current) return;
     albumRequest.current = true;
     const intent = play ? ++playbackIntent.current : playbackIntent.current;
     setAddingAlbum(album.id);
     setAlbumStatus('');
     try {
-      const tracks = await getYouTubeAlbumTracks(album);
+      const tracks = 'tracks' in album ? album.tracks : await getYouTubeAlbumTracks(album);
       if (!tracks.length) {
         setAlbumStatus(album.title + '의 재생 가능한 수록곡이 없습니다.');
         return;
@@ -464,7 +462,7 @@ function App() {
 
   const moveQueueTrack = (trackId: string, targetId: string) => {
     if (trackId === targetId) return;
-    setQueue(previous => {
+    updateQueue(previous => {
       const source = previous.findIndex(track => track.id === trackId);
       const target = previous.findIndex(track => track.id === targetId);
       if (source < 0 || target < 0) return previous;
@@ -508,6 +506,7 @@ function App() {
   // 컴포넌트 언마운트 시 플레이어 정리
   useEffect(() => {
     return () => {
+      playbackIntent.current += 1;
       playerManager.destroy();
     };
   }, []);
@@ -562,12 +561,12 @@ function App() {
                       </span>
                       <span className="vw-session-queue__info">
                         <span className="vw-session-queue__title">{track.title}</span>
-                        <span className="vw-session-queue__artist">{track.artist}</span>
+                        <span className="vw-session-queue__artist">{track.artist || '아티스트 정보 없음'}</span>
                       </span>
                     </button>
                     <button type="button" className="vw-session-queue__remove" title="대기열에서 제거"
                       aria-label={track.title + ' 대기열에서 제거'}
-                      onClick={() => setQueue(prev => prev.filter(item => item.id !== track.id))}>×</button>
+                      onClick={() => updateQueue(prev => prev.filter(item => item.id !== track.id))}>×</button>
                   </li>
                 );
               })}
@@ -595,18 +594,9 @@ function App() {
       <div className="vw-main">
         <header className="vw-turntable-toolbar">
           <span className="vw-turntable-toolbar__brand">OBJETUNE</span>
-          {isTurntableMode && (
-            <details className="vw-turntable-toolbar__settings">
-              <summary aria-label="Turntable settings">설정</summary>
-              <Settings className="vw-turntable-settings" />
-            </details>
-          )}
           <div className="vw-mode-switch" role="group" aria-label="화면 모드">
-            <button type="button" aria-pressed={!isTurntableMode} onClick={() => handleModeChange('library')}>
-              라이브러리
-            </button>
-            <button type="button" aria-pressed={isTurntableMode} onClick={() => handleModeChange('turntable')}>
-              LP
+            <button type="button" onClick={() => handleModeChange(isTurntableMode ? 'library' : 'turntable')}>
+              {isTurntableMode ? '라이브러리' : 'LP'}
             </button>
           </div>
         </header>
@@ -670,14 +660,14 @@ function App() {
                   )}
 
                   {/* 빈 상태 */}
-                  {!youtubeSearching && !error && filteredTracks.length === 0 && catalog.length === 0 && (
+                  {!youtubeSearching && !error && filteredTracks.length === 0 && visibleCatalog.length === 0 && (
                     <EmptyState
                       title="No music found"
                       description="Try adjusting your search or filter criteria"
                     />
                   )}
 
-                  <SearchCatalog items={catalog} busyAlbum={addingAlbum} onAlbum={handleAlbum}
+                  <SearchCatalog items={visibleCatalog} busyAlbum={addingAlbum} onAlbum={handleAlbum}
                     onArtist={artist => {
                       setSearchQuery(artist.title);
                       void handleYouTubeSearch(artist.title);

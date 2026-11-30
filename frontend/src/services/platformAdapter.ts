@@ -477,41 +477,33 @@ export async function loadYouTubeAPI(): Promise<void> {
   });
 }
 
-// SoundCloud Widget API 스크립트 로드 함수
-export async function loadSoundCloudAPI(): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if ((window as any).SC) {
-      resolve();
-      return;
-    }
-    
-    const script = document.createElement('script');
-    script.src = 'https://w.soundcloud.com/player/api.js';
-    script.onload = () => resolve();
-    script.onerror = () => reject(new Error('SoundCloud Widget API 로드 실패'));
-    document.head.appendChild(script);
-  });
-}
+let soundCloudApiRequest: Promise<void> | undefined;
 
-// SoundCloud URL 유효성 검사
-export function validateSoundCloudUrl(url: string): { isValid: boolean; error?: string } {
-  const trimmedUrl = url.trim();
-  
-  if (!trimmedUrl) {
-    return { isValid: false, error: 'URL을 입력해주세요' };
+export function loadSoundCloudAPI(): Promise<void> {
+  if ((window as any).SC?.Widget) return Promise.resolve();
+  if (!soundCloudApiRequest) {
+    soundCloudApiRequest = new Promise<void>((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = 'https://w.soundcloud.com/player/api.js';
+      const fail = () => {
+        window.clearTimeout(timeout);
+        script.remove();
+        reject(new Error('SoundCloud Widget API를 불러오지 못했습니다.'));
+      };
+      const timeout = window.setTimeout(fail, 15000);
+      script.onload = () => {
+        if (!(window as any).SC?.Widget) return fail();
+        window.clearTimeout(timeout);
+        resolve();
+      };
+      script.onerror = fail;
+      document.head.appendChild(script);
+    }).catch(error => {
+      soundCloudApiRequest = undefined;
+      throw error;
+    });
   }
-  
-  // SoundCloud URL 정규식
-  const soundcloudRegex = /^https?:\/\/(?:www\.)?soundcloud\.com\/[^/?#]+\/[^/?#]+/i;
-  
-  if (!soundcloudRegex.test(trimmedUrl)) {
-    return { 
-      isValid: false, 
-      error: '유효하지 않은 SoundCloud URL입니다. 예: https://soundcloud.com/artist/track-name' 
-    };
-  }
-  
-  return { isValid: true };
+  return soundCloudApiRequest;
 }
 
 // SoundCloud 트랙 URL에서 track 정보 조회

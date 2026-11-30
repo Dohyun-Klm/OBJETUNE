@@ -16,34 +16,6 @@
   letter-spacing: 0.12em;
 }
 
-.vw-turntable-toolbar summary {
-  display: block;
-  padding: 0.45rem 0.7rem;
-  border: 1px solid var(--vw-border);
-  border-radius: var(--vw-control-radius);
-  background: var(--vw-bg-card);
-  color: var(--vw-text-primary);
-  font: inherit;
-  font-size: 0.8rem;
-  cursor: pointer;
-}
-
-.vw-turntable-toolbar summary::-webkit-details-marker {
-  display: none;
-}
-
-.vw-turntable-toolbar .vw-turntable-settings {
-  position: absolute;
-  top: calc(100% + 0.25rem);
-  right: 0.75rem;
-  width: min(23rem, calc(100% - 1.5rem));
-  max-height: calc(100dvh - 4.5rem);
-  overflow: auto;
-  margin: 0;
-  border: 1px solid var(--vw-border);
-  box-shadow: 0 12px 32px #080604b3;
-}
-
 .vw-turntable-container {
   flex: 1;
   min-height: 0;

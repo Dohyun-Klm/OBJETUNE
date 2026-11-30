@@ -1,11 +1,14 @@
 import React from 'react';
 import type { YouTubeCatalogItem } from '../services/tauriApi';
+import type { SoundCloudCollection } from '../services/soundCloudLibrary';
+
+type CatalogItem = YouTubeCatalogItem | SoundCloudCollection;
 
 export function SearchCatalog({ items, busyAlbum, onAlbum, onArtist }: {
-  items: YouTubeCatalogItem[];
+  items: CatalogItem[];
   busyAlbum: string | null;
-  onAlbum: (item: YouTubeCatalogItem, play: boolean) => void;
-  onArtist: (item: YouTubeCatalogItem) => void;
+  onAlbum: (item: CatalogItem, play: boolean) => void;
+  onArtist: (item: CatalogItem) => void;
 }) {
   return (
     <>
@@ -14,7 +17,7 @@ export function SearchCatalog({ items, busyAlbum, onAlbum, onArtist }: {
         if (!results.length) return null;
         return (
           <section className="vw-catalog" aria-labelledby={'catalog-' + kind} key={kind}>
-            <h2 id={'catalog-' + kind}>{kind === 'album' ? '앨범' : '아티스트'}</h2>
+            <h2 id={'catalog-' + kind}>{kind === 'artist' ? '아티스트' : results.some(item => 'tracks' in item) ? '앨범·플레이리스트' : '앨범'}</h2>
             <ul>
               {results.map(item => (
                 <li className={'vw-catalog__item vw-catalog__item--' + kind} key={item.id}>

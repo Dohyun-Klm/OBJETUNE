@@ -171,6 +171,7 @@ impl SearchClient {
             return Err(SearchError::InvalidQuery);
         }
         let mut tracks = Vec::new();
+        let mut artist = None;
         let mut seen_tracks = HashSet::new();
         let mut seen_cursors = HashSet::new();
         let mut cursor: Option<String> = None;
@@ -190,11 +191,20 @@ impl SearchClient {
                 .json()
                 .await
                 .map_err(SearchError::Transport)?;
+            if cursor.is_none() {
+                artist = crate::catalog::album_artist(&value);
+            }
             let page = parse_album_page(&value).map_err(SearchError::Response)?;
             tracks.extend(
                 page.tracks
                     .into_iter()
-                    .filter(|track| seen_tracks.insert(track.video_id.clone())),
+                    .filter(|track| seen_tracks.insert(track.video_id.clone()))
+                    .map(|mut track| {
+                        if track.artist.is_none() {
+                            track.artist = artist.clone();
+                        }
+                        track
+                    }),
             );
             let Some(token) = page.continuation else {
                 break;

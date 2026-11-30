@@ -3,6 +3,7 @@ import { render, screen, fireEvent, waitFor, act, within } from '@testing-librar
 import { setMockData } from './services/tauriApi';
 import * as tauriApi from './services/tauriApi';
 import { playerManager } from './services/playerManager';
+import * as soundCloudLibrary from './services/soundCloudLibrary';
 import { mockTracks, mockPlaylists } from './setupTests';
 
 // IMPORTANT: Import App AFTER all jest.mock calls
@@ -64,7 +65,7 @@ describe('App', () => {
     expect(platform).not.toBeChecked();
     fireEvent.click(platform);
     expect(platform).toBeChecked();
-    expect(screen.getByPlaceholderText('SoundCloud는 트랙 URL을 입력하여 재생할 수 있습니다.')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('SoundCloud 곡 또는 앨범·플레이리스트 URL')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Add SoundCloud track' })).toBeInTheDocument();
   });
 
@@ -135,18 +136,16 @@ describe('App', () => {
     expect(screen.getByRole('region', { name: 'Mini player' })).toBeInTheDocument();
   });
 
-  it('keeps the same mode buttons in the header across both views', async () => {
-    await act(async () => {
-      render(<App />);
-    });
-    const lp = screen.getByRole('button', { name: 'LP' });
-    const library = screen.getByRole('button', { name: '라이브러리' });
-    fireEvent.click(lp);
+  it('shows only the destination mode and no LP settings button', async () => {
+    await act(async () => { render(<App />); });
+    expect(screen.queryByRole('button', { name: '라이브러리' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'LP' }));
     expect(await screen.findByRole('region', { name: 'Turntable' })).toBeInTheDocument();
-    expect(lp).toHaveAttribute('aria-pressed', 'true');
-    fireEvent.click(library);
+    expect(screen.queryByRole('button', { name: 'LP' })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Turntable settings')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '라이브러리' }));
     expect(await screen.findByRole('heading', { name: 'Library' })).toBeInTheDocument();
-    expect(library).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'LP' })).toBeInTheDocument();
   });
 
   it('filters tracks by search query', async () => {
@@ -174,23 +173,30 @@ describe('App', () => {
     });
   });
 
-  it('shows queued tracks from the bottom button and keeps the queue across modes', async () => {
-    await act(async () => {
-      render(<App />);
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Add Blue Moon to queue' }));
-    const mini = screen.getByRole('region', { name: 'Mini player' });
-    fireEvent.click(within(mini).getByRole('button', { name: '대기열 1' }));
-    expect(within(mini).getByRole('region', { name: '현재 재생목록' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'LP' }));
-    expect(await screen.findByRole('region', { name: 'Turntable' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Blue Moon 대기열에서 제거' }));
-    expect(screen.getByText('대기 중인 곡이 없습니다.')).toBeInTheDocument();
+  it('starts a song added to an empty queue and keeps the queue across modes', async () => {
+    const load = jest.spyOn(playerManager, 'load').mockImplementation(async track => track);
+    const play = jest.spyOn(playerManager, 'play').mockResolvedValue();
+    try {
+      await act(async () => { render(<App />); });
+      fireEvent.click(screen.getByRole('button', { name: 'Add Blue Moon to queue' }));
+      await waitFor(() => expect(play).toHaveBeenCalledTimes(1));
+      expect(load).toHaveBeenCalledWith(expect.objectContaining({ title: 'Blue Moon', artist: mockTracks[0].artist }));
+      const mini = screen.getByRole('region', { name: 'Mini player' });
+      fireEvent.click(within(mini).getByRole('button', { name: '대기열 1' }));
+      expect(within(mini).getByRole('region', { name: '현재 재생목록' })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'LP' }));
+      expect(await screen.findByRole('region', { name: 'Turntable' })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Blue Moon 대기열에서 제거' }));
+      expect(screen.getByText('대기 중인 곡이 없습니다.')).toBeInTheDocument();
+    } finally {
+      load.mockRestore();
+      play.mockRestore();
+    }
   });
 
   it('searches tracks, albums and artists together, then queues an album with artwork and compact controls', async () => {
     const first = { ...mockTracks[0], id: 'album-track-1', title: 'Album track one', coverArtUrl: '/album-cover.jpg' };
-    const second = { ...first, id: 'album-track-2', title: 'Album track two' };
+    const second = { ...first, id: 'album-track-2', title: 'Album track two', artist: 'Guest artist' };
     const search = jest.spyOn(tauriApi, 'searchYouTubeTracks').mockResolvedValue({
       tracks: [mockTracks[0]], continuation: null,
       catalog: [
@@ -212,7 +218,8 @@ describe('App', () => {
       expect(screen.getByRole('heading', { name: 'Example artist' })).toBeInTheDocument();
       fireEvent.click(screen.getByRole('button', { name: 'Example album 앨범 큐에 추가' }));
       await screen.findByText('Example album 수록곡을 순서대로 대기열에 추가했습니다.');
-      expect(play).not.toHaveBeenCalled();
+      await waitFor(() => expect(play).toHaveBeenCalledTimes(1));
+      expect(load).toHaveBeenCalledWith(first);
       fireEvent.click(screen.getByRole('button', { name: '대기열 2' }));
       const queue = screen.getByRole('region', { name: '현재 재생목록' });
       let rows = within(queue).getAllByRole('listitem');
@@ -220,6 +227,7 @@ describe('App', () => {
       expect(within(rows[0]).getByText(first.artist)).toHaveClass('vw-session-queue__artist');
       expect(rows[0].querySelector('img')).toHaveAttribute('src', first.coverArtUrl);
       expect(within(rows[0]).getAllByRole('button')).toHaveLength(2);
+      expect(within(rows[1]).getByText(second.artist)).toBeInTheDocument();
       const trackButton = within(rows[1]).getByRole('button', { name: 'Album track two ' + second.artist });
       fireEvent.keyDown(trackButton, { key: 'ArrowUp', altKey: true });
       rows = within(queue).getAllByRole('listitem');
@@ -236,6 +244,50 @@ describe('App', () => {
     } finally {
       search.mockRestore();
       album.mockRestore();
+      load.mockRestore();
+      play.mockRestore();
+    }
+  });
+
+  it('registers SoundCloud tracks and collections without touching playback or the queue', async () => {
+    const trackUrl = 'https://soundcloud.com/bangtan/dear-my-friend';
+    const setUrl = 'https://soundcloud.com/bangtan/sets/rm-mono-2018';
+    const track = { ...mockTracks[0], id: 'sc-track', title: '어땠을까', artist: 'BTS', platform: 'soundcloud' as const, url: trackUrl };
+    const first = { ...track, id: 'sc-album-1', title: 'tokyo', artist: 'RM' };
+    const inspect = jest.spyOn(soundCloudLibrary, 'readSoundCloudItem')
+      .mockResolvedValueOnce({ track })
+      .mockResolvedValueOnce({ collection: { id: setUrl, kind: 'album', title: 'RM - mono.', thumbnail: null, tracks: [first] } });
+    const save = jest.spyOn(tauriApi, 'createTrack').mockResolvedValue(track);
+    const load = jest.spyOn(playerManager, 'load').mockImplementation(async item => item);
+    const play = jest.spyOn(playerManager, 'play').mockResolvedValue();
+    try {
+      const app = render(<App />);
+      fireEvent.click(screen.getByRole('switch', { name: 'SoundCloud 모드' }));
+      const input = screen.getByRole('textbox', { name: 'SoundCloud track URL' });
+      const submit = (url: string) => {
+        fireEvent.change(input, { target: { value: url } });
+        fireEvent.submit(input.closest('form')!);
+      };
+      submit('https://soundcloud.com/bangtan/tracks');
+      expect(await screen.findByRole('alert')).toHaveTextContent('프로필의 전체 곡 목록');
+      expect(inspect).not.toHaveBeenCalled();
+      submit(trackUrl + '?in=bangtan/sets/d-2');
+      expect(await screen.findByRole('heading', { name: track.title })).toBeInTheDocument();
+      expect(inspect).toHaveBeenCalledWith(trackUrl);
+      submit(setUrl);
+      expect(await screen.findByRole('heading', { name: 'RM - mono.' })).toBeInTheDocument();
+      expect(load).not.toHaveBeenCalled();
+      expect(play).not.toHaveBeenCalled();
+      expect(screen.getByRole('button', { name: '대기열' })).toBeInTheDocument();
+      expect(save).toHaveBeenCalledTimes(1);
+      app.unmount();
+      await act(async () => { render(<App />); });
+      fireEvent.click(screen.getByRole('switch', { name: 'SoundCloud 모드' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'RM - mono. 앨범 큐에 추가' }));
+      await waitFor(() => expect(load).toHaveBeenCalledWith(first));
+    } finally {
+      inspect.mockRestore();
+      save.mockRestore();
       load.mockRestore();
       play.mockRestore();
     }
@@ -260,8 +312,7 @@ describe('App', () => {
       const input = screen.getByLabelText('Search music');
       fireEvent.change(input, { target: { value: 'Queued' } });
       fireEvent.submit(input.closest('form')!);
-      fireEvent.click(await screen.findByRole('button', { name: 'Add Queued two to queue' }));
-      fireEvent.click(screen.getByRole('button', { name: 'Play Queued one' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Play Queued one' }));
       const mount = document.getElementById('youtube-player-container')!;
       await waitFor(() => expect(mount.querySelector('iframe')).toBeInTheDocument());
       const frame = mount.querySelector('iframe');

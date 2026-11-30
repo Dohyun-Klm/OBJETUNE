@@ -81,13 +81,8 @@ describe('Turntable', () => {
 
   it('renders vinyl record when track is playing', () => {
     render(<Turntable nowPlaying={mockNowPlaying} playbackState="playing" onPlayPause={() => {}} showPlayButton={false} />);
-    const vinyl = screen.getByRole('img', { name: /Test Song by Test Artist/i });
+    const vinyl = screen.getByRole('img', { name: 'OBJETUNE 레코드' });
     expect(vinyl).toBeInTheDocument();
-  });
-
-  it('displays track title on vinyl when playing', () => {
-    render(<Turntable nowPlaying={mockNowPlaying} playbackState="playing" onPlayPause={() => {}} showPlayButton={false} />);
-    expect(screen.getByTestId('vinyl-record').querySelector('textPath')).toHaveTextContent('Test Song');
   });
 
   it('applies custom className', () => {
@@ -108,17 +103,19 @@ describe('Turntable', () => {
     expect(screen.getByTestId('hp-light')).toBeInTheDocument();
   });
 
-  it('moves the stylus inward with playback, holds it when paused, and parks it when stopped', () => {
+  it('starts inside the outer edge, parks on pause, and returns to the current groove', () => {
     const props = { nowPlaying: mockNowPlaying, onPlayPause: jest.fn() };
     const { rerender } = render(<Turntable {...props} playbackState="playing" progress={0} />);
     const tonearm = screen.getByTestId('tonearm');
-    expect(tonearm).toHaveStyle('transform: rotate(0deg)');
+    expect(tonearm).toHaveStyle('transform: rotate(3deg)');
     rerender(<Turntable {...props} playbackState="playing" progress={0.5} />);
-    expect(tonearm).toHaveStyle('transform: rotate(13.5deg)');
+    expect(tonearm).toHaveStyle('transform: rotate(14deg)');
     rerender(<Turntable {...props} playbackState="paused" progress={0.5} />);
-    expect(tonearm).toHaveStyle('transform: rotate(13.5deg)');
+    expect(tonearm).toHaveStyle('transform: rotate(-12deg)');
+    rerender(<Turntable {...props} playbackState="playing" progress={0.5} />);
+    expect(tonearm).toHaveStyle('transform: rotate(14deg)');
     rerender(<Turntable {...props} playbackState="playing" progress={1.2} />);
-    expect(tonearm).toHaveStyle('transform: rotate(27deg)');
+    expect(tonearm).toHaveStyle('transform: rotate(25deg)');
     rerender(<Turntable {...props} playbackState="stopped" progress={1} />);
     expect(tonearm).toHaveStyle('transform: rotate(-12deg)');
   });
@@ -135,10 +132,18 @@ describe('Turntable', () => {
 });
 
 describe('VinylRecord (via Turntable)', () => {
-  it('shows the title and artist along the two arcs without using cover art on the label', () => {
-    render(<Turntable nowPlaying={mockNowPlaying} playbackState="paused" onPlayPause={() => {}} />);
+  it('preserves the exact fixed label text while the track changes', () => {
+    const { rerender } = render(<Turntable nowPlaying={mockNowPlaying} playbackState="paused" onPlayPause={() => {}} />);
     const label = screen.getByTestId('vinyl-record');
-    expect(Array.from(label.querySelectorAll('textPath'), arc => arc.textContent)).toEqual(['Test Song', 'Test Artist']);
+    const text = label.textContent;
+    expect(Array.from(label.querySelectorAll('textPath'), arc => arc.textContent))
+      .toEqual(['MUSIC OBJECT & PLAYER', 'ANALOG TUNE FOR YOUR LIFE']);
+    expect(Array.from(label.querySelectorAll('tspan'), line => line.textContent)).toEqual([
+      '1. Tanolrest Color Rrawlan Senwitnin', '2. Snnele Stansau; Taan Baatinat',
+      '3. Mans Smucsten Praslr Slamed', '4. Carrduet in: Old Fashioned',
+    ]);
+    rerender(<Turntable nowPlaying={null} playbackState="stopped" onPlayPause={() => {}} />);
+    expect(label.textContent).toBe(text);
     expect(label.querySelector('img')).not.toBeInTheDocument();
   });
 
@@ -155,7 +160,7 @@ describe('VinylRecord (via Turntable)', () => {
 
   it('vinyl rotates when playing', () => {
     render(<Turntable nowPlaying={mockNowPlaying} playbackState="playing" onPlayPause={() => {}} showPlayButton={false} />);
-    const vinyl = screen.getByRole('img', { name: /Test Song by Test Artist/i });
+    const vinyl = screen.getByRole('img', { name: 'OBJETUNE 레코드' });
     expect(vinyl).toHaveStyle('transform: rotate(0deg)');
   });
 });

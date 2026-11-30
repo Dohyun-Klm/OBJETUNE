@@ -67,6 +67,9 @@ it('uses the SoundCloud Widget title and artwork while keeping the saved track i
 
   const events = new Map<string, () => void>();
   const widget = {
+    play: jest.fn(),
+    pause: jest.fn(),
+    getDuration: (callback: (ms: number) => void) => callback(240000),
     seekTo: jest.fn(),
     bind: (event: string, callback: () => void) => events.set(event, callback),
     getCurrentSound: (callback: (sound: object) => void) => callback({
@@ -82,6 +85,9 @@ it('uses the SoundCloud Widget title and artwork while keeping the saved track i
   const originalSoundCloud = window.SC;
   Object.defineProperty(window, 'SC', { configurable: true, writable: true, value: { Widget } });
 
+  const play = jest.fn();
+  const pause = jest.fn();
+  const subscriptions = [playerManager.on('play', play), playerManager.on('pause', pause)];
   try {
     const loading = playerManager.load(track);
     await Promise.resolve();
@@ -98,7 +104,18 @@ it('uses the SoundCloud Widget title and artwork while keeping the saved track i
     });
     await playerManager.seekTo(37.5);
     expect(widget.seekTo).toHaveBeenCalledWith(37500);
+    await playerManager.play();
+    expect(widget.play).toHaveBeenCalled();
+    expect(play).not.toHaveBeenCalled();
+    events.get('play')?.();
+    expect(play).toHaveBeenCalledTimes(1);
+    await playerManager.pause();
+    expect(widget.pause).toHaveBeenCalled();
+    expect(pause).not.toHaveBeenCalled();
+    events.get('pause')?.();
+    expect(pause).toHaveBeenCalledTimes(1);
   } finally {
+    subscriptions.forEach(subscription => subscription.unsubscribe());
     playerManager.destroy();
     window.SC = originalSoundCloud;
   }

@@ -10,6 +10,10 @@ import {
   Track
 } from '../types';
 
+import { loadSoundCloudAPI } from './platformAdapter';
+import { soundCloudArtist } from './soundCloudLibrary';
+import type { SoundCloudSound } from './soundCloudLibrary';
+
 // 이벤트 페이스
 interface EventCallback {
   (data: any): void;
@@ -17,13 +21,6 @@ interface EventCallback {
 
 interface EventSubscription {
   unsubscribe: () => void;
-}
-
-interface SoundCloudSound {
-  title?: string;
-  artwork_url?: string | null;
-  duration?: number;
-  user?: { username?: string };
 }
 
 // Player Manager 인터페이스
@@ -59,7 +56,6 @@ class PlayerManager implements PlayerManagerInterface {
   private soundcloudWidget: any = null;
   private soundcloudFrame: HTMLIFrameElement | null = null;
   private youtubeApiLoaded: boolean = false;
-  private soundcloudApiLoaded: boolean = false;
 
   // 셔플/반복 상태
   private shuffle: boolean = false;
@@ -154,9 +150,7 @@ class PlayerManager implements PlayerManagerInterface {
    * SoundCloud Widget 로드
    */
   private async loadSoundCloud(track: Track): Promise<Track> {
-    if (!this.soundcloudApiLoaded) {
-      await this.ensureSoundCloudAPI();
-    }
+    if (!(window as any).SC?.Widget) await loadSoundCloudAPI();
     
     let timeout: number | undefined;
     try {
@@ -207,7 +201,7 @@ class PlayerManager implements PlayerManagerInterface {
               const loadedTrack = {
                 ...track,
                 title,
-                artist: sound?.user?.username?.trim() || track.artist,
+                artist: soundCloudArtist(sound, track.artist),
                 thumbnail: artwork,
                 coverArtUrl: artwork || undefined,
                 duration: Math.round(this.duration),
@@ -287,28 +281,6 @@ class PlayerManager implements PlayerManagerInterface {
   }
 
   /**
-   * SoundCloud Widget API 스크립트 로드
-   */
-  private ensureSoundCloudAPI(): Promise<void> {
-    return new Promise((resolve, reject) => {
-      if ((window as any).SC) {
-        this.soundcloudApiLoaded = true;
-        resolve();
-        return;
-      }
-      
-      const script = document.createElement('script');
-      script.src = 'https://w.soundcloud.com/player/api.js';
-      script.onload = () => {
-        this.soundcloudApiLoaded = true;
-        resolve();
-      };
-      script.onerror = () => reject(new Error('SoundCloud Widget API 로드 실패'));
-      document.head.appendChild(script);
-    });
-  }
-
-  /**
    * YouTube 상태 변경 처리
    */
   private handleYouTubeStateChange(event: any): void {
@@ -367,8 +339,6 @@ class PlayerManager implements PlayerManagerInterface {
       this.youtubePlayer.playVideo();
     } else if (this.currentTrack.platform === 'soundcloud' && this.soundcloudWidget) {
       this.soundcloudWidget.play();
-      this.isPlaying = true;
-      this.notify('play', { state: 'playing' });
     }
   }
 
@@ -380,8 +350,6 @@ class PlayerManager implements PlayerManagerInterface {
       this.youtubePlayer.pauseVideo();
     } else if (this.currentTrack.platform === 'soundcloud' && this.soundcloudWidget) {
       this.soundcloudWidget.pause();
-      this.isPlaying = false;
-      this.notify('pause', { state: 'paused' });
     }
   }
 

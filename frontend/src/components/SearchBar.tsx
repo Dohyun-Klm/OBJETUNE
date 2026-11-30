@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import './SearchBar.css';
 import { PlatformFilter } from '../types';
-import { validateSoundCloudUrl } from '../services/platformAdapter';
+import { parseSoundCloudUrl } from '../services/soundCloudLibrary';
 import type { YouTubeSearchMode } from '../services/tauriApi';
 
 interface SearchBarProps {
@@ -55,17 +55,11 @@ export const SearchBar: React.FC<SearchBarProps> = ({
       return;
     }
 
-    const validation = validateSoundCloudUrl(trimmedUrl);
-    if (!validation.isValid) {
-      setUrlError(validation.error || '유효하지 않은 URL입니다');
-      return;
-    }
-
     setSubmitting(true);
     setUrlError(null);
 
     try {
-      await onSoundCloudUrlSubmit(trimmedUrl);
+      await onSoundCloudUrlSubmit(parseSoundCloudUrl(trimmedUrl).url);
       setSoundcloudUrl('');
     } catch (err: any) {
       setUrlError(err.message || '트랙 조회에 실패했습니다');
@@ -105,7 +99,7 @@ export const SearchBar: React.FC<SearchBarProps> = ({
                   setSoundcloudUrl(e.target.value);
                   setUrlError(null);
                 }}
-                placeholder="SoundCloud는 트랙 URL을 입력하여 재생할 수 있습니다."
+                placeholder="SoundCloud 곡 또는 앨범·플레이리스트 URL"
                 aria-label="SoundCloud track URL"
                 disabled={submitting}
               />

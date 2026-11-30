@@ -256,7 +256,7 @@ fn thumbnail(images: Option<&Value>) -> Option<String> {
     })
 }
 
-fn artist(metadata: &[Value], fallback_segment: usize) -> Option<String> {
+fn linked_artist(metadata: &[Value]) -> Option<String> {
     let linked = metadata
         .iter()
         .filter(|run| {
@@ -270,10 +270,13 @@ fn artist(metadata: &[Value], fallback_segment: usize) -> Option<String> {
         .filter(|text| !text.is_empty())
         .collect::<Vec<_>>();
 
-    if !linked.is_empty() {
-        return Some(linked.join(", "));
-    }
+    (!linked.is_empty()).then(|| linked.join(", "))
+}
 
+fn artist(metadata: &[Value], fallback_segment: usize) -> Option<String> {
+    if let Some(linked) = linked_artist(metadata) {
+        return Some(linked);
+    }
     let segment = metadata
         .split(|run| matches!(run["text"].as_str().map(str::trim), Some("•" | "·")))
         .nth(fallback_segment)?;

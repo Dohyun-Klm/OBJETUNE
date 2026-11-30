@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::{SearchPage, UnknownSearchResponse, continuation, parse_row, thumbnail};
+use crate::{SearchPage, UnknownSearchResponse, continuation, linked_artist, parse_row, thumbnail};
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -130,6 +130,23 @@ fn safe_browse_id(id: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
 }
 
+pub(crate) fn album_artist(value: &Value) -> Option<String> {
+    let outer = value.pointer("/header/musicDetailHeaderRenderer/subtitle/runs");
+    let inner = [
+        "/contents/twoColumnBrowseResultsRenderer/tabs/0/tabRenderer/content/sectionListRenderer/contents",
+        "/contents/singleColumnBrowseResultsRenderer/tabs/0/tabRenderer/content/sectionListRenderer/contents",
+        "/contents/sectionListRenderer/contents",
+    ].into_iter().filter_map(|path| value.pointer(path)?.as_array()).flatten().flat_map(|section| [
+        section.pointer("/musicResponsiveHeaderRenderer/straplineTextOne/runs"),
+        section.pointer("/musicResponsiveHeaderRenderer/subtitle/runs"),
+    ]);
+    std::iter::once(outer)
+        .chain(inner)
+        .flatten()
+        .filter_map(Value::as_array)
+        .find_map(|runs| linked_artist(runs))
+}
+
 pub(crate) fn parse_album_page(value: &Value) -> Result<SearchPage, UnknownSearchResponse> {
     let mut page = SearchPage {
         tracks: Vec::new(),
@@ -211,6 +228,30 @@ mod tests {
         assert_eq!(result.len(), 2);
         assert_eq!(result[0].title, "Artist");
         assert_eq!(result[1].title, "Album");
+    }
+
+    #[test]
+    fn album_artist_uses_linked_artist_without_assuming_descriptive_text_is_an_artist() {
+        let linked = json!({
+            "text": "Album Artist",
+            "navigationEndpoint": { "browseEndpoint": {
+                "browseEndpointContextSupportedConfigs": {
+                    "browseEndpointContextMusicConfig": {"pageType": "MUSIC_PAGE_TYPE_ARTIST"}
+                }
+            }}
+        });
+        let value = json!({"contents":{"twoColumnBrowseResultsRenderer":{"tabs":[{"tabRenderer":{
+            "content":{"sectionListRenderer":{"contents":[{"musicResponsiveHeaderRenderer":{
+                "straplineTextOne":{"runs":[{"text":"Album"},linked]}
+            }}]}}
+        }}]}}});
+        assert_eq!(album_artist(&value).as_deref(), Some("Album Artist"));
+        assert_eq!(
+            album_artist(&json!({"header":{"musicDetailHeaderRenderer":{
+                "subtitle":{"runs":[{"text":"Various Artists · 2025"}]}
+            }}})),
+            None
+        );
     }
 
     #[test]

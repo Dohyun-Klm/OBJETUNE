@@ -1,21 +1,11 @@
 import React, { useState, useEffect, useRef, useId } from 'react';
-import { Track } from '../types';
 
 interface VinylRecordProps {
-  track: Track | null;
   isPlaying: boolean;
   className?: string;
 }
 
-function labelText(value: string) {
-  const characters = Array.from(value);
-  const text = characters.length > 26 ? characters.slice(0, 25).join('') + '…' : value;
-  const width = Array.from(text).reduce((sum, char) => sum + (char.charCodeAt(0) > 255 ? 9 : 6), 0);
-  return { text, length: width > 98 ? 98 : undefined };
-}
-
 export const VinylRecord: React.FC<VinylRecordProps> = ({
-  track,
   isPlaying,
   className = '',
 }) => {
@@ -58,9 +48,6 @@ export const VinylRecord: React.FC<VinylRecordProps> = ({
     };
   }, [isPlaying]);
 
-  const title = labelText(track?.title || 'OBJETUNE');
-  const artist = labelText(track?.artist || '');
-
   return (
     <div 
       className={`vw-vinyl ${className}`}
@@ -68,21 +55,36 @@ export const VinylRecord: React.FC<VinylRecordProps> = ({
         transform: `rotate(${rotation}deg)`
       }}
       role="img"
-      aria-label={track ? `${track.title} by ${track.artist}` : 'Turntable'}
+      aria-label="OBJETUNE 레코드"
       data-playing={isPlaying ? 'true' : 'false'}
       data-testid="vinyl-record"
     >
       <div className="vw-vinyl__label">
-        <svg className="vw-vinyl__lettering" viewBox="0 0 100 100" aria-hidden="true">
+        <svg className="vw-vinyl__lettering" viewBox="0 0 350 350" aria-hidden="true">
           <defs>
-            <path id={labelId + '-title'} d="M 12 50 A 38 38 0 0 1 88 50" />
-            <path id={labelId + '-artist'} d="M 17 50 A 33 33 0 0 0 83 50" />
+            <path id={labelId + '-top'} d="M 38 175 A 137 137 0 0 1 312 175" />
+            <path id={labelId + '-bottom'} d="M 28 175 A 147 147 0 0 0 322 175" />
           </defs>
-          <text className="vw-vinyl__label-title" textLength={title.length} lengthAdjust="spacingAndGlyphs" textAnchor="middle">
-            <textPath href={'#' + labelId + '-title'} startOffset="50%">{title.text}</textPath>
+          <circle cx="175" cy="175" r="169" fill="none" stroke="#a88c63" strokeWidth="7" />
+          <circle cx="175" cy="175" r="161" fill="none" stroke="#675333" strokeWidth="3" />
+          <path d="M 42 119 A 144 144 0 0 0 37 220 M 308 119 A 144 144 0 0 1 313 220"
+            fill="none" stroke="currentColor" strokeWidth="1" />
+          <text className="vw-vinyl__label-arc" textAnchor="middle">
+            <textPath href={'#' + labelId + '-top'} startOffset="50%">MUSIC OBJECT &amp; PLAYER</textPath>
           </text>
-          <text className="vw-vinyl__label-artist" textLength={artist.length} lengthAdjust="spacingAndGlyphs" textAnchor="middle">
-            <textPath href={'#' + labelId + '-artist'} startOffset="50%">{artist.text}</textPath>
+          <text className="vw-vinyl__label-title" x="175" y="132" textAnchor="middle">OBJETUNE</text>
+          <text className="vw-vinyl__label-info" x="81" y="180" textAnchor="middle">33 1/3 RPM</text>
+          <text className="vw-vinyl__label-info" x="269" y="180" textAnchor="middle">STEREO</text>
+          <circle cx="175" cy="175" r="44" fill="none" stroke="#a38d68" strokeWidth="1" />
+          <circle cx="175" cy="175" r="13" fill="#c8c6bd" stroke="#635744" strokeWidth="1" />
+          <text className="vw-vinyl__label-list" x="175" y="234" textAnchor="middle">
+            <tspan x="175">1. Tanolrest Color Rrawlan Senwitnin</tspan>
+            <tspan x="175" dy="12">2. Snnele Stansau; Taan Baatinat</tspan>
+            <tspan x="175" dy="12">3. Mans Smucsten Praslr Slamed</tspan>
+            <tspan x="175" dy="12">4. Carrduet in: Old Fashioned</tspan>
+          </text>
+          <text className="vw-vinyl__label-arc" textAnchor="middle">
+            <textPath href={'#' + labelId + '-bottom'} startOffset="50%">ANALOG TUNE FOR YOUR LIFE</textPath>
           </text>
         </svg>
       </div>
