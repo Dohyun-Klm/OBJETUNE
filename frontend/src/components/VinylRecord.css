@@ -9,7 +9,6 @@
   border-radius: 50%;
   background:
     radial-gradient(circle, #080808 0 39%, #080808bd 40%, transparent 51% 97%, #070707 99%),
-    conic-gradient(from 10deg, #0007, #ffffff32 13%, #0008 29%, #000a 41%, #ffffff2e 60%, #0006 74%, #ffffff1a 87%, #0007),
     repeating-radial-gradient(circle, #080808 0 0.7px, #1c1c1c 0.9px 1.25px, #0a0a0a 1.55px 2px),
     #0b0b0b;
   box-shadow:
@@ -76,6 +75,17 @@
 
 .vw-vinyl__label-list {
   font-size: 9.2px;
+}
+
+.vw-turntable__body::after {
+  content: '';
+  position: absolute;
+  inset: 2%;
+  border-radius: 50%;
+  background: conic-gradient(from 10deg, #0007, #ffffff32 13%, #0008 29%, #000a 41%, #ffffff2e 60%, #0006 74%, #ffffff1a 87%, #0007);
+  mask-image: radial-gradient(circle closest-side, transparent 39%, #000 51% 97%, transparent 99%);
+  pointer-events: none;
+  z-index: 12;
 }
 
 .vw-tonearm {
