@@ -3,6 +3,7 @@ import './App.css';
 import './styles/vintage-walnut.css';
 import './components/Turntable.css';
 import './components/VinylRecord.css';
+import objetuneLogo from './objetune-logo.png';
 import { SearchBar } from './components/SearchBar';
 import { SearchCatalog } from './components/SearchCatalog';
 import { MusicCard } from './components/MusicCard';
@@ -593,7 +594,7 @@ function App() {
       {/* 메인 컨텐츠 */}
       <div className="vw-main">
         <header className="vw-turntable-toolbar">
-          <span className="vw-turntable-toolbar__brand">OBJETUNE</span>
+          <img className="vw-turntable-toolbar__brand" src={objetuneLogo} alt="OBJETUNE" width={1019} height={339} />
           <div className="vw-mode-switch" role="group" aria-label="화면 모드">
             <button type="button" onClick={() => handleModeChange(isTurntableMode ? 'library' : 'turntable')}>
               {isTurntableMode ? '라이브러리' : 'LP'}
@@ -610,6 +611,7 @@ function App() {
                   position={position}
                   duration={duration}
                   onSeek={handleSeek}
+                  queueControl={isTurntableMode ? sessionQueue : undefined}
                   videoSleeve={<div id="youtube-player-container" aria-hidden="true" />}
                   volume={volume}
                   onVolumeChange={handleVolumeChange}
@@ -716,7 +718,6 @@ function App() {
             )}
           </div>
         </div>
-        {isTurntableMode && sessionQueue}
       </div>
     </div>
   );

@@ -1,4 +1,5 @@
 import React from 'react';
+import { MusicCardIcon } from './MusicCard';
 import type { YouTubeCatalogItem } from '../services/tauriApi';
 import type { SoundCloudCollection } from '../services/soundCloudLibrary';
 
@@ -28,13 +29,19 @@ export function SearchCatalog({ items, busyAlbum, onAlbum, onArtist }: {
                   <h3 title={item.title}>{item.title}</h3>
                   {kind === 'album'
                     ? <div className="vw-catalog__actions" aria-busy={busyAlbum === item.id}>
-                        <button type="button" className="vw-search-bar__submit" disabled={busyAlbum !== null}
-                          onClick={() => onAlbum(item, true)} aria-label={item.title + ' 앨범 재생'}>재생</button>
-                        <button type="button" className="vw-search-bar__submit" disabled={busyAlbum !== null}
-                          onClick={() => onAlbum(item, false)} aria-label={item.title + ' 앨범 큐에 추가'}>큐에 추가</button>
+                        <button type="button" className="vw-card-action vw-card-action--play" disabled={busyAlbum !== null}
+                          onClick={() => onAlbum(item, true)} aria-label={item.title + ' 앨범 재생'} title="앨범 재생">
+                          <MusicCardIcon name="play" size={16} />
+                        </button>
+                        <button type="button" className="vw-card-action" disabled={busyAlbum !== null}
+                          onClick={() => onAlbum(item, false)} aria-label={item.title + ' 앨범 큐에 추가'} title="앨범 큐에 추가">
+                          <MusicCardIcon name="add" />
+                        </button>
                       </div>
-                    : <button type="button" className="vw-search-bar__submit" onClick={() => onArtist(item)}
-                        aria-label={item.title + ' 검색'}>검색</button>}
+                    : <button type="button" className="vw-card-action" onClick={() => onArtist(item)}
+                        aria-label={item.title + ' 검색'} title="아티스트 검색">
+                        <MusicCardIcon name="search" size={16} />
+                      </button>}
                 </li>
               ))}
             </ul>

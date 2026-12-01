@@ -9,19 +9,20 @@
   color: var(--vw-text-disabled);
 }
 
-.vw-empty-state__icon {
+.vw-root .vw-empty-state__icon {
   width: 80px;
   height: 80px;
   margin-bottom: 1rem;
-  opacity: 0.6;
-  stroke: var(--vw-wood-primary);
+  opacity: 1;
+  filter: none;
+  stroke: var(--vw-wood-light);
   fill: none;
 }
 
 .vw-empty-state__title {
   font-size: 1.25rem;
   font-weight: 600;
-  color: var(--vw-wood-dark);
+  color: var(--vw-text-primary);
   margin: 0 0 0.5rem 0;
 }
 
@@ -33,4 +34,20 @@
 
 .vw-empty-state__action {
   margin-top: 1.5rem;
+}
+@media (max-height: 460px) {
+  .vw-root .vw-empty-state {
+    padding: 0.35rem 0.6rem;
+  }
+
+  .vw-root .vw-empty-state__icon {
+    width: 1.5rem;
+    height: 1.5rem;
+    margin-bottom: 0.25rem;
+  }
+
+  .vw-empty-state__title {
+    font-size: 1.1rem;
+    margin-bottom: 0.25rem;
+  }
 }

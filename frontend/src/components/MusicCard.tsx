@@ -11,7 +11,7 @@ interface MusicCardProps {
 }
 
 // SVG 아이콘 컴포넌트
-const Icon: React.FC<{ name: string; className?: string; size?: number; isFavorite?: boolean }> = ({ name, className = '', size = 14, isFavorite = false }) => {
+export const MusicCardIcon: React.FC<{ name: string; className?: string; size?: number; isFavorite?: boolean }> = ({ name, className = '', size = 14, isFavorite = false }) => {
   const icons: Record<string, React.ReactNode> = {
     favorite: (
       <svg width={size} height={size} viewBox="0 0 24 24" fill={isFavorite ? 'currentColor' : 'none'} strokeWidth={2} stroke="currentColor">
@@ -21,6 +21,12 @@ const Icon: React.FC<{ name: string; className?: string; size?: number; isFavori
     play: (
       <svg width={size} height={size} viewBox="0 0 24 24" fill="none" strokeWidth={2} stroke="currentColor">
         <path d="m8 5 12 7-12 7Z" fill="currentColor" strokeLinejoin="round" />
+      </svg>
+    ),
+    search: (
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" strokeWidth={2} stroke="currentColor" strokeLinecap="round">
+        <circle cx="10.5" cy="10.5" r="5.5" />
+        <path d="m15 15 5 5" />
       </svg>
     ),
     add: (
@@ -77,31 +83,31 @@ export const MusicCard: React.FC<MusicCardProps> = ({
         <p className="vw-music-card__album">{track.album}</p>
         <div className="vw-music-card__actions">
           <button
-            className="vw-music-card__play-btn"
+            className="vw-card-action vw-card-action--play vw-music-card__play-btn"
             onClick={handlePlay}
             aria-label={`Play ${track.title}`}
           >
-            <Icon name="play" size={16} />
+            <MusicCardIcon name="play" size={16} />
           </button>
           {onAddToQueue && (
             <button
-              className="vw-music-card__queue-btn"
+              className="vw-card-action vw-music-card__queue-btn"
               onClick={handleAddToQueue}
               aria-label={`Add ${track.title} to queue`}
               title="Add to queue"
             >
-              <Icon name="add" size={14} />
+              <MusicCardIcon name="add" size={14} />
             </button>
           )}
           {onFavoriteToggle && (
             <button
-              className="vw-music-card__favorite-btn"
+              className="vw-card-action vw-music-card__favorite-btn"
               onClick={handleFavorite}
               aria-label="즐겨찾기"
               aria-pressed={track.isFavorite}
               title={track.isFavorite ? '즐겨찾기에서 제거' : '즐겨찾기에 추가'}
             >
-              <Icon name="favorite" size={14} isFavorite={track.isFavorite} />
+              <MusicCardIcon name="favorite" size={14} isFavorite={track.isFavorite} />
             </button>
           )}
         </div>

@@ -34,6 +34,7 @@ html:root {
   /* 실버 */
   --vw-silver: #5a4835;
   --vw-border: #47382d;
+  --vw-field-border: #967b5f;
   --vw-surface: var(--vw-bg-card);
   --vw-accent-contrast: #24180e;
   --vw-focus: #f0c486;

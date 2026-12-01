@@ -73,7 +73,7 @@
   margin-top: 0.5rem;
 }
 
-.vw-music-card__actions > button {
+.vw-card-action {
   display: grid;
   place-items: center;
   width: 32px;
@@ -86,21 +86,61 @@
   cursor: pointer;
 }
 
-.vw-music-card__actions > .vw-music-card__play-btn,
-.vw-music-card__actions > [aria-pressed='true'] {
+.vw-card-action--play,
+.vw-card-action[aria-pressed='true'] {
   color: var(--vw-amber-primary);
 }
 
-.vw-music-card__actions > button:hover {
+.vw-card-action:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.vw-card-action:hover:not(:disabled) {
   border-color: var(--vw-amber-primary);
   color: var(--vw-amber-primary);
 }
 
-.vw-music-card__actions > button:focus-visible {
+.vw-card-action:focus-visible {
   outline: 2px solid var(--vw-amber-primary);
   outline-offset: 2px;
 }
 
 .vw-music-card--playlist .vw-music-card__image {
   aspect-ratio: 4/3;
+}
+
+@media (max-width: 560px) and (max-height: 460px) {
+  .vw-root .vw-library-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.4rem;
+  }
+
+  .vw-root .vw-music-card {
+    display: grid;
+    grid-template-columns: 3rem minmax(0, 1fr);
+    align-items: center;
+  }
+
+  .vw-root .vw-music-card__info {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 0.45rem;
+    padding: 0.25rem 0.45rem;
+  }
+
+  .vw-music-card__artist,
+  .vw-music-card__album {
+    grid-column: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .vw-music-card__actions {
+    grid-column: 2;
+    grid-row: 1 / span 3;
+    margin-top: 0;
+  }
 }

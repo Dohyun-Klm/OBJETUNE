@@ -10,10 +10,9 @@
 }
 
 .vw-turntable-toolbar__brand {
+  width: auto;
+  height: 2.125rem;
   margin-right: auto;
-  color: var(--vw-amber-primary);
-  font: 600 0.9rem var(--vw-heading-font);
-  letter-spacing: 0.12em;
 }
 
 .vw-turntable-container {
@@ -114,28 +113,11 @@
   z-index: 2;
   width: 70%;
   aspect-ratio: 1;
-  border: 2px solid #151310;
-  border-radius: 50%;
-  background:
-    linear-gradient(145deg, #332e27, #181512 75%);
-  box-shadow:
-    0 20px 48px rgba(0, 0, 0, 0.52),
-    inset 0 0 0 1px #7d6f5538;
-  display: flex;
-  align-items: center;
-  justify-content: center;
 }
 
 .vw-turntable__body {
   position: absolute;
   inset: 2%;
-  width: auto;
-  height: auto;
-  border: 1px solid rgba(230, 194, 142, 0.28);
-  border-radius: 50%;
-  background:
-    radial-gradient(circle at 35% 28%, rgba(255, 255, 255, 0.07), transparent 26%),
-    linear-gradient(145deg, #26221d, #0b0b0a 70%);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -223,6 +205,89 @@
   .vw-player-controls__primary {
     width: 52px;
     height: 52px;
+  }
+}
+
+.vw-player-screen__transport {
+  position: relative;
+}
+
+.vw-player-screen__transport .vw-session-queue {
+  position: static;
+}
+
+.vw-player-screen__transport .vw-session-queue__toggle {
+  position: fixed;
+  right: 0.8rem;
+  bottom: 0.75rem;
+  z-index: 30;
+}
+
+.vw-player-screen__transport .vw-session-queue__panel {
+  z-index: 30;
+  width: min(25rem, 100%);
+  max-height: min(24rem, 34dvh);
+}
+
+@media (max-height: 460px) {
+  .vw-turntable-toolbar {
+    padding-block: 0.25rem;
+  }
+
+  .vw-turntable-toolbar__brand {
+    height: 1.875rem;
+  }
+
+  .vw-turntable-container {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+    align-content: safe center;
+    gap: 0.65rem;
+    padding: 0.5rem 0.75rem 2.9rem;
+  }
+
+  .vw-player-screen__art {
+    width: min(100%, calc((100dvh - 7rem) * 1.2));
+  }
+
+  .vw-player-screen__details {
+    text-align: start;
+  }
+
+  .vw-player-screen__title,
+  .vw-player-screen__artist {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  .vw-player-screen__title {
+    font-size: clamp(1.1rem, 3.4vw, 1.75rem);
+    text-wrap: wrap;
+  }
+
+  .vw-player-screen__details .vw-playback-progress {
+    margin-top: 0.5rem;
+  }
+
+  .vw-player-controls {
+    justify-content: flex-start;
+    gap: 0.3rem;
+    margin-top: 0.5rem;
+  }
+
+  .vw-player-controls__secondary {
+    width: 32px;
+    height: 32px;
+  }
+
+  .vw-player-controls__primary {
+    width: 40px;
+    height: 40px;
+  }
+
+  .vw-player-screen__transport .vw-session-queue__panel {
+    width: min(25rem, calc(100% + 3rem));
   }
 }
 

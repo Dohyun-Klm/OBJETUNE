@@ -1,3 +1,5 @@
+/* Hallmark · checked: 2026-12-01 · genre: atmospheric (inferred) · shape: app screen
+ * built: the project · redesign: polish · v2.0.0 */
 /* OBJETUNE app shell */
 .vw-root {
   display: flex;
@@ -83,7 +85,7 @@
 .vw-session-queue button {
   border: 1px solid var(--vw-border);
   border-radius: var(--vw-control-radius);
-  padding: 0.45rem 0.65rem;
+  padding: 0.35rem 0.65rem;
   background: var(--vw-bg-card);
   color: var(--vw-text-primary);
   font: inherit;
@@ -334,7 +336,34 @@
   gap: 0.25rem;
 }
 
-.vw-catalog__item button {
-  font-size: 0.75rem;
-  white-space: nowrap;
+@media (max-height: 460px) {
+  .vw-root .vw-content {
+    padding: 0.45rem 0.65rem;
+  }
+
+  .vw-root .vw-content__header {
+    margin-bottom: 0.3rem;
+    padding-bottom: 0.2rem;
+  }
+
+  .vw-root .vw-content__title {
+    font-size: 1.25rem;
+    line-height: 1.1;
+  }
+
+  .vw-catalog {
+    margin-block: 0.3rem;
+  }
+
+  .vw-catalog h2,
+  .vw-track-results-title {
+    margin-bottom: 0.25rem;
+    font-size: 1rem;
+    line-height: 1.15;
+  }
+
+  .vw-catalog__item {
+    grid-template-columns: 2rem minmax(0, 1fr) auto;
+    padding: 0.25rem 0.45rem;
+  }
 }

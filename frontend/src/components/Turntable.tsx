@@ -11,6 +11,7 @@ interface TurntableProps {
   position?: number;
   duration?: number;
   onSeek?: (seconds: number) => void;
+  queueControl?: React.ReactNode;
   videoSleeve?: React.ReactNode;
   volume?: number;
   onVolumeChange?: (value: number) => void;
@@ -53,6 +54,7 @@ export const Turntable: React.FC<TurntableProps> = ({
   position = 0,
   duration = 0,
   onSeek,
+  queueControl,
   videoSleeve,
   volume = 100,
   onVolumeChange,
@@ -91,8 +93,9 @@ export const Turntable: React.FC<TurntableProps> = ({
           <h1 className="vw-player-screen__title">{track?.title || 'Choose a record'}</h1>
           <p className="vw-player-screen__artist">{track?.artist || 'Select a track from your Library'}</p>
         </header>
-        {onSeek && <PlaybackProgress key={track?.id} position={position} duration={duration} onSeek={onSeek} />}
-        <div className="vw-player-controls" role="group" aria-label="Playback controls">
+        <div className="vw-player-screen__transport">
+          {onSeek && <PlaybackProgress key={track?.id} position={position} duration={duration} onSeek={onSeek} />}
+          <div className="vw-player-controls" role="group" aria-label="Playback controls">
             <button
               className="vw-player-controls__secondary"
               type="button"
@@ -103,18 +106,18 @@ export const Turntable: React.FC<TurntableProps> = ({
             >
               <PlaybackIcon name="previous" />
             </button>
-          {showPlayButton && (
-            <button
-              className="vw-player-controls__primary"
-              type="button"
-              onClick={onPlayPause}
-              disabled={!hasTrack}
-              aria-label={isPlaying ? 'Pause' : 'Play'}
-              title={isPlaying ? '일시정지' : '재생'}
-            >
-              <PlaybackIcon name={isPlaying ? 'pause' : 'play'} />
-            </button>
-          )}
+            {showPlayButton && (
+              <button
+                className="vw-player-controls__primary"
+                type="button"
+                onClick={onPlayPause}
+                disabled={!hasTrack}
+                aria-label={isPlaying ? 'Pause' : 'Play'}
+                title={isPlaying ? '일시정지' : '재생'}
+              >
+                <PlaybackIcon name={isPlaying ? 'pause' : 'play'} />
+              </button>
+            )}
             <button
               className="vw-player-controls__secondary"
               type="button"
@@ -125,7 +128,9 @@ export const Turntable: React.FC<TurntableProps> = ({
             >
               <PlaybackIcon name="next" />
             </button>
-          {onVolumeChange && <VolumeControl volume={volume} onChange={onVolumeChange} />}
+            {onVolumeChange && <VolumeControl volume={volume} onChange={onVolumeChange} />}
+          </div>
+          {queueControl}
         </div>
       </div>
     </section>
