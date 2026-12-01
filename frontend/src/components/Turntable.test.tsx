@@ -98,9 +98,9 @@ describe('Turntable', () => {
     expect(screen.getByTestId('tonearm-head')).toBeInTheDocument();
   });
 
-  it('renders HP light element', () => {
+  it('omits the platter indicator light', () => {
     render(<Turntable nowPlaying={null} playbackState="stopped" onPlayPause={() => {}} />);
-    expect(screen.getByTestId('hp-light')).toBeInTheDocument();
+    expect(screen.queryByTestId('hp-light')).not.toBeInTheDocument();
   });
 
   it('starts inside the outer edge, parks on pause, and returns to the current groove', () => {

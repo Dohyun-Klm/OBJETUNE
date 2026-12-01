@@ -104,19 +104,6 @@
   transition: transform 420ms ease-out;
 }
 
-.vw-hp-light {
-  position: absolute;
-  top: 18%;
-  left: 15%;
-  width: 9px;
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: #ffcf75;
-  box-shadow: 0 0 15px 5px rgba(255, 187, 87, 0.3);
-  pointer-events: none;
-  z-index: 14;
-}
-
 @media (max-width: 640px) {
   .vw-vinyl {
     width: 82%;

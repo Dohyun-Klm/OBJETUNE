@@ -82,7 +82,6 @@ export const Turntable: React.FC<TurntableProps> = ({
           <div className="vw-turntable__body">
             <VinylRecord isPlaying={isTracking} />
             <Tonearm angle={tonearmAngle} />
-            <div className="vw-hp-light" aria-hidden="true" data-testid="hp-light" />
           </div>
         </div>
       </div>

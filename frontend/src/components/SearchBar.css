@@ -1,15 +1,15 @@
 /* SearchBar Component - Vintage Walnut */
 .vw-search-bar {
-  padding: 1rem 1.5rem 0.5rem;
+  flex: 1;
+  min-width: 0;
   display: flex;
   gap: 0.5rem;
   align-items: flex-start;
-  background: var(--vw-bg-secondary);
-  border-bottom: 1px solid var(--vw-border);
 }
 
 .vw-search-bar__platform-switch {
   display: inline-flex;
+  flex: 0 0 auto;
   align-items: center;
   gap: 0.45rem;
   min-height: 2.6rem;
@@ -111,19 +111,29 @@
   transition: background 0.2s;
 }
 
-@media (max-width: 560px) {
-  .vw-search-bar {
-    padding-inline: 0.5rem;
-    flex-wrap: wrap;
+@media (max-width: 650px) {
+  .vw-search-bar,
+  .vw-search-bar__url-form,
+  .vw-search-bar__youtube-form {
+    gap: 0.3rem;
   }
 
-  .vw-search-bar__input-area {
-    flex-basis: 100%;
+  .vw-search-bar__platform-switch {
+    gap: 0.3rem;
+    min-height: 2.2rem;
+    padding-inline: 0.35rem;
+    font-size: 0.72rem;
+  }
+
+  .vw-search-bar__platform-switch[aria-checked="false"] > :last-child,
+  .vw-search-bar__platform-switch[aria-checked="true"] > :first-child {
+    display: none;
   }
 
   .vw-search-bar__input,
-  .vw-search-bar__submit {
-    padding-inline: 0.45rem;
+  .vw-search-bar .vw-search-bar__submit,
+  .vw-search-bar .vw-search-bar__filter {
+    padding-inline: 0.35rem;
   }
 }
 
@@ -147,12 +157,17 @@
   color: var(--vw-text-secondary);
 }
 
-@media (max-height: 460px) {
-  .vw-search-bar {
-    gap: 0.25rem;
-    padding-block: 0.3rem;
+@media (max-width: 480px) {
+  .vw-search-bar__lever {
+    display: none;
   }
 
+  .vw-search-bar__filter {
+    font-size: 0.75rem;
+  }
+}
+
+@media (max-height: 460px) {
   .vw-search-bar__platform-switch {
     min-height: 2rem;
   }

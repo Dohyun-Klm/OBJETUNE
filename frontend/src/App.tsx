@@ -593,8 +593,32 @@ function App() {
 
       {/* 메인 컨텐츠 */}
       <div className="vw-main">
-        <header className="vw-turntable-toolbar">
-          <img className="vw-turntable-toolbar__brand" src={objetuneLogo} alt="OBJETUNE" width={1019} height={339} />
+        <header className={isTurntableMode ? "vw-turntable-toolbar vw-turntable-toolbar--lp" : "vw-turntable-toolbar"}>
+          {!isTurntableMode && (
+            <>
+              <img className="vw-turntable-toolbar__brand" src={objetuneLogo} alt="OBJETUNE" width={1019} height={339} />
+              <SearchBar
+                value={searchQuery}
+                onSearch={(query) => {
+                  setSearchQuery(query);
+                  clearYouTubeResults();
+                }}
+                platformFilter={platformFilter}
+                onPlatformFilter={(platform) => {
+                  setPlatformFilter(platform);
+                  setSearchQuery('');
+                  clearYouTubeResults();
+                }}
+                youtubeMode={youtubeMode}
+                onYouTubeModeChange={(mode) => {
+                  setYouTubeMode(mode);
+                  clearYouTubeResults();
+                }}
+                onYouTubeSearch={handleYouTubeSearch}
+                onSoundCloudUrlSubmit={handleSoundCloudUrlSubmit}
+              />
+            </>
+          )}
           <div className="vw-mode-switch" role="group" aria-label="화면 모드">
             <button type="button" onClick={() => handleModeChange(isTurntableMode ? 'library' : 'turntable')}>
               {isTurntableMode ? '라이브러리' : 'LP'}
@@ -626,28 +650,6 @@ function App() {
             {/* 라이브러리 모드 뷰 */}
             {!isTurntableMode && (
               <>
-                {/* 검색 바 */}
-                <SearchBar
-                  value={searchQuery}
-                  onSearch={(query) => {
-                    setSearchQuery(query);
-                    clearYouTubeResults();
-                  }}
-                  platformFilter={platformFilter}
-                  onPlatformFilter={(platform) => {
-                    setPlatformFilter(platform);
-                    setSearchQuery('');
-                    clearYouTubeResults();
-                  }}
-                  youtubeMode={youtubeMode}
-                  onYouTubeModeChange={(mode) => {
-                    setYouTubeMode(mode);
-                    clearYouTubeResults();
-                  }}
-                  onYouTubeSearch={handleYouTubeSearch}
-                  onSoundCloudUrlSubmit={handleSoundCloudUrlSubmit}
-                />
-
                 {/* 컨텐츠 영역 */}
                 <main className="vw-content" role="main">
                   <div className="vw-content__header">
