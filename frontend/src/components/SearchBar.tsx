@@ -4,6 +4,8 @@ import { PlatformFilter } from '../types';
 import { parseSoundCloudUrl } from '../services/soundCloudLibrary';
 import type { YouTubeSearchMode } from '../services/tauriApi';
 
+const urlLike = /^(?:[a-z][a-z\d+.-]*:\/\/|(?:www\.)?soundcloud\.com\/)/i;
+
 interface SearchBarProps {
   value: string;
   onSearch: (query: string) => void;
@@ -89,27 +91,31 @@ export const SearchBar: React.FC<SearchBarProps> = ({
       <div className="vw-search-bar__input-area">
         {platformFilter === 'soundcloud' ? (
           <>
-            <form className="vw-search-bar__url-form" onSubmit={handleSoundCloudSubmit}>
+            <form className="vw-search-bar__url-form" onSubmit={event => {
+              if (urlLike.test(soundcloudUrl.trim())) void handleSoundCloudSubmit(event);
+              else event.preventDefault();
+            }}>
               <input
                 type="text"
-                inputMode="url"
                 className="vw-search-bar__input"
                 value={soundcloudUrl}
                 onChange={(e) => {
-                  setSoundcloudUrl(e.target.value);
+                  const next = e.target.value;
+                  setSoundcloudUrl(next);
+                  onSearch(urlLike.test(next.trim()) ? '' : next);
                   setUrlError(null);
                 }}
-                placeholder="SoundCloud 곡 또는 앨범·플레이리스트 URL"
+                placeholder="SoundCloud 주소 또는 저장한 곡 검색"
                 aria-label="SoundCloud track URL"
                 disabled={submitting}
               />
               <button
                 type="submit"
                 className="vw-search-bar__submit"
-                disabled={submitting || !onSoundCloudUrlSubmit}
+                disabled={submitting || !urlLike.test(soundcloudUrl.trim()) || !onSoundCloudUrlSubmit}
                 aria-label="Add SoundCloud track"
               >
-                {submitting ? '등록 중…' : '트랙 추가'}
+                {submitting ? '등록 중…' : '등록'}
               </button>
             </form>
             {urlError && (

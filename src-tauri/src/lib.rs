@@ -227,7 +227,7 @@ async fn get_track(track_id: String) -> Result<TrackResponse, ErrorResponse> {
     
     conn.query_row(
         "SELECT id, platform, platform_id, title, artist, album, duration, thumbnail, url, embed_url, cover_art_url, added_at,
-                (SELECT 1 FROM favorites WHERE track_id = id) as is_favorite
+                EXISTS(SELECT 1 FROM favorites WHERE track_id = id) as is_favorite
          FROM tracks WHERE id = ?1",
         rusqlite::params![&track_id],
         |row| {
@@ -264,7 +264,7 @@ async fn get_all_tracks() -> Result<Vec<TrackResponse>, ErrorResponse> {
     
     let mut stmt = conn.prepare(
         "SELECT id, platform, platform_id, title, artist, album, duration, thumbnail, url, embed_url, cover_art_url, added_at,
-                (SELECT 1 FROM favorites WHERE track_id = id) as is_favorite
+                EXISTS(SELECT 1 FROM favorites WHERE track_id = id) as is_favorite
          FROM tracks ORDER BY added_at DESC"
     )?;
     
@@ -306,7 +306,11 @@ async fn create_playlist(req: CreatePlaylistRequest) -> Result<PlaylistResponse,
         message: "Database not initialized".to_string() 
     })?;
     
-    let playlist = Playlist::new(req.name.clone());
+    let name = req.name.trim();
+    if name.is_empty() {
+        return Err(ErrorResponse { message: "플레이리스트 이름을 입력해 주세요.".into() });
+    }
+    let playlist = Playlist::new(name.to_owned());
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()
@@ -628,7 +632,7 @@ async fn get_playlist_tracks(playlist_id: String) -> Result<Vec<TrackResponse>, 
     
     let mut stmt = conn.prepare(
         "SELECT t.id, t.platform, t.platform_id, t.title, t.artist, t.album, t.duration, t.thumbnail, t.url, t.embed_url, t.cover_art_url, t.added_at,
-                (SELECT 1 FROM favorites WHERE track_id = t.id) as is_favorite
+                EXISTS(SELECT 1 FROM favorites WHERE track_id = t.id) as is_favorite
          FROM tracks t
          INNER JOIN playlist_tracks pt ON t.id = pt.track_id
          WHERE pt.playlist_id = ?1
@@ -669,7 +673,7 @@ async fn add_track_to_playlist(playlist_id: String, track_id: String) -> Result<
     })?;
     
     let track_exists: i64 = conn.query_row(
-        "SELECT 1 FROM tracks WHERE id = ?1",
+        "SELECT EXISTS(SELECT 1 FROM tracks WHERE id = ?1)",
         rusqlite::params![&track_id],
         |row| row.get(0),
     )?;
@@ -681,7 +685,7 @@ async fn add_track_to_playlist(playlist_id: String, track_id: String) -> Result<
     }
     
     let playlist_exists: i64 = conn.query_row(
-        "SELECT 1 FROM playlists WHERE id = ?1",
+        "SELECT EXISTS(SELECT 1 FROM playlists WHERE id = ?1)",
         rusqlite::params![&playlist_id],
         |row| row.get(0),
     )?;
@@ -693,7 +697,7 @@ async fn add_track_to_playlist(playlist_id: String, track_id: String) -> Result<
     }
     
     let already_added: i64 = conn.query_row(
-        "SELECT 1 FROM playlist_tracks WHERE playlist_id = ?1 AND track_id = ?2",
+        "SELECT EXISTS(SELECT 1 FROM playlist_tracks WHERE playlist_id = ?1 AND track_id = ?2)",
         rusqlite::params![&playlist_id, &track_id],
         |row| row.get(0),
     )?;
@@ -733,14 +737,6 @@ async fn remove_track_from_playlist(playlist_id: String, track_id: String) -> Re
     conn.execute(
         "DELETE FROM playlist_tracks WHERE playlist_id = ?1 AND track_id = ?2",
         rusqlite::params![&playlist_id, &track_id],
-    )?;
-    
-    conn.execute(
-        "UPDATE playlist_tracks SET position = position - 1 
-         WHERE playlist_id = ?1 AND position > (
-            SELECT position FROM playlist_tracks WHERE playlist_id = ?1 AND track_id = ?2
-        )",
-        rusqlite::params![&playlist_id, &playlist_id, &track_id],
     )?;
     
     Ok(true)
@@ -1025,6 +1021,55 @@ async fn move_queue_item(track_id: String, new_position: i64) -> Result<bool, Er
 }
 
 // Database 이니셜라이저
+
+fn soundcloud_collection_id(collection: &serde_json::Value) -> Result<&str, ErrorResponse> {
+    let id = collection["id"].as_str().filter(|id| !id.is_empty());
+    let valid = collection["kind"] == "album"
+        && collection["title"].is_string()
+        && collection["tracks"].as_array().is_some_and(|tracks| tracks.iter().all(|track| {
+            track["id"].is_string() && track["title"].is_string()
+                && track["artist"].is_string() && track["platform"] == "soundcloud"
+        }));
+    id.filter(|_| valid).ok_or_else(|| ErrorResponse {
+        message: "SoundCloud 목록 데이터가 올바르지 않습니다.".into(),
+    })
+}
+
+#[tauri::command]
+fn get_soundcloud_collections(legacy: Vec<serde_json::Value>) -> Result<Vec<serde_json::Value>, ErrorResponse> {
+    let mut guard = DB_CONNECTION.lock()?;
+    let conn = guard.as_mut().ok_or_else(|| ErrorResponse { message: "Database not initialized".into() })?;
+    if !legacy.is_empty() {
+        let transaction = conn.transaction()?;
+        for collection in &legacy {
+            let id = soundcloud_collection_id(collection)?;
+            transaction.execute(
+                "INSERT OR IGNORE INTO soundcloud_collections (id, payload) VALUES (?1, ?2)",
+                rusqlite::params![id, collection.to_string()],
+            )?;
+        }
+        transaction.commit()?;
+    }
+    let mut statement = conn.prepare("SELECT payload FROM soundcloud_collections ORDER BY rowid")?;
+    let rows = statement.query_map([], |row| row.get::<_, String>(0))?;
+    rows.map(|row| {
+        serde_json::from_str(&row?).map_err(|error| ErrorResponse { message: error.to_string() })
+    }).collect()
+}
+
+#[tauri::command]
+fn save_soundcloud_collection(collection: serde_json::Value) -> Result<(), ErrorResponse> {
+    let id = soundcloud_collection_id(&collection)?;
+    let guard = DB_CONNECTION.lock()?;
+    let conn = guard.as_ref().ok_or_else(|| ErrorResponse { message: "Database not initialized".into() })?;
+    conn.execute(
+        "INSERT INTO soundcloud_collections (id, payload) VALUES (?1, ?2)
+         ON CONFLICT(id) DO UPDATE SET payload = excluded.payload",
+        rusqlite::params![id, collection.to_string()],
+    )?;
+    Ok(())
+}
+
 #[tauri::command]
 fn init_db(app: tauri::AppHandle) -> Result<String, ErrorResponse> {
     let directory = app.path().app_data_dir().map_err(|error| ErrorResponse {
@@ -1580,6 +1625,8 @@ pub fn run() {
             init_db,
             search_youtube,
             get_youtube_album_tracks,
+            get_soundcloud_collections,
+            save_soundcloud_collection,
             get_app_info,
             get_current_mode,
             set_mode,

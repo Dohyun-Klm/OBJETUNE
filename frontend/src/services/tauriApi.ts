@@ -5,6 +5,7 @@
 
 import { invoke } from '@tauri-apps/api/core';
 import { Track, Playlist, PlatformSearchResult } from '../types';
+import type { SoundCloudCollection } from './soundCloudLibrary';
 
 // Type aliases for Tauri API responses
 type TrackResponse = {
@@ -167,7 +168,31 @@ export async function getAllTracks(): Promise<Track[]> {
   }
 }
 
+export async function getSoundCloudCollections(): Promise<SoundCloudCollection[]> {
+  const storageKey = 'soundcloud-library-collections';
+  const saved = localStorage.getItem(storageKey);
+  let legacy: SoundCloudCollection[] = [];
+  try {
+    const parsed = JSON.parse(saved ?? '[]');
+    if (Array.isArray(parsed)) legacy = parsed;
+  } catch {
+    // Preserve unreadable legacy data for recovery.
+  }
+  const collections = await invoke<SoundCloudCollection[]>('get_soundcloud_collections', { legacy });
+  if (!Array.isArray(collections)) throw new Error('Invalid SoundCloud collection response');
+  if (legacy.length) localStorage.removeItem(storageKey);
+  return collections;
+}
+
+export async function saveSoundCloudCollection(collection: SoundCloudCollection) {
+  await invoke('save_soundcloud_collection', { collection });
+}
+
 // Playlist API
+export async function createPlaylist(name: string): Promise<string> {
+  const playlist = await invoke<PlaylistResponse>('create_playlist', { req: { name } });
+  return playlist.id;
+}
 export async function getPlaylists(): Promise<Playlist[]> {
   if (!(await checkTauri())) {
     return [];
@@ -193,7 +218,7 @@ export async function getPlaylists(): Promise<Playlist[]> {
     }));
   } catch (error) {
     console.error('Failed to get playlists:', error);
-    return [];
+    throw error;
   }
 }
 
@@ -228,7 +253,7 @@ export async function getPlaylistTracks(playlistId: string): Promise<Track[]> {
     }));
   } catch (error) {
     console.error('Failed to get playlist tracks:', error);
-    return [];
+    throw error;
   }
 }
 

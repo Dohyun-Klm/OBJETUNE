@@ -16,6 +16,7 @@ describe('App', () => {
     
     // Set up mock data for tauriApi
     setMockData(mockTracks, mockPlaylists);
+    jest.spyOn(tauriApi, 'getSoundCloudCollections').mockResolvedValue([]);
     
     // Mock localStorage
     const localStorageMock = (() => {
@@ -46,6 +47,7 @@ describe('App', () => {
   });
 
   afterEach(() => {
+    jest.restoreAllMocks();
     jest.clearAllMocks();
   });
 
@@ -65,7 +67,7 @@ describe('App', () => {
     expect(platform).not.toBeChecked();
     fireEvent.click(platform);
     expect(platform).toBeChecked();
-    expect(screen.getByPlaceholderText('SoundCloud 곡 또는 앨범·플레이리스트 URL')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('SoundCloud 주소 또는 저장한 곡 검색')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Add SoundCloud track' })).toBeInTheDocument();
   });
 
@@ -254,6 +256,9 @@ describe('App', () => {
     const setUrl = 'https://soundcloud.com/bangtan/sets/rm-mono-2018';
     const track = { ...mockTracks[0], id: 'sc-track', title: '어땠을까', artist: 'BTS', platform: 'soundcloud' as const, url: trackUrl };
     const first = { ...track, id: 'sc-album-1', title: 'tokyo', artist: 'RM' };
+    const collections: soundCloudLibrary.SoundCloudCollection[] = [];
+    const saveCollection = jest.spyOn(tauriApi, 'saveSoundCloudCollection').mockImplementation(async album => { collections.push(album); });
+    const loadCollections = jest.spyOn(tauriApi, 'getSoundCloudCollections').mockImplementation(async () => [...collections]);
     const inspect = jest.spyOn(soundCloudLibrary, 'readSoundCloudItem')
       .mockResolvedValueOnce({ track })
       .mockResolvedValueOnce({ collection: { id: setUrl, kind: 'album', title: 'RM - mono.', thumbnail: null, tracks: [first] } });
@@ -276,6 +281,10 @@ describe('App', () => {
       expect(inspect).toHaveBeenCalledWith(trackUrl);
       submit(setUrl);
       expect(await screen.findByRole('heading', { name: 'RM - mono.' })).toBeInTheDocument();
+      fireEvent.change(input, { target: { value: 'Tokyo' } });
+      expect(screen.getByRole('heading', { name: 'RM - mono.' })).toBeInTheDocument();
+      expect(screen.queryByRole('heading', { name: track.title })).not.toBeInTheDocument();
+      expect(inspect).toHaveBeenCalledTimes(2);
       expect(load).not.toHaveBeenCalled();
       expect(play).not.toHaveBeenCalled();
       expect(screen.getByRole('button', { name: '대기열' })).toBeInTheDocument();
@@ -286,6 +295,8 @@ describe('App', () => {
       fireEvent.click(await screen.findByRole('button', { name: 'RM - mono. 앨범 큐에 추가' }));
       await waitFor(() => expect(load).toHaveBeenCalledWith(first));
     } finally {
+      loadCollections.mockRestore();
+      saveCollection.mockRestore();
       inspect.mockRestore();
       save.mockRestore();
       load.mockRestore();

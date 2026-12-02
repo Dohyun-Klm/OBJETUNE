@@ -182,6 +182,14 @@ pub fn init_database(db_path: &str) -> SqlResult<()> {
         [],
     )?;
     
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS soundcloud_collections (
+            id TEXT PRIMARY KEY,
+            payload TEXT NOT NULL
+        )",
+        [],
+    )?;
+
     // Favorites 테이블
     conn.execute(
         "CREATE TABLE IF NOT EXISTS favorites (
@@ -288,14 +296,51 @@ mod tests {
     }
 
     #[test]
-    fn test_database_initialization() {
-        let mut db_path = env::temp_dir();
-        db_path.push("objetune_test_db.sqlite");
-        
-        let result = init_database(&db_path.to_string_lossy());
-        assert!(result.is_ok());
-        
-        // 정리
-        let _ = fs::remove_file(db_path);
+    fn test_local_library_persists_lists_and_migrates_soundcloud_once() {
+        let db_path = env::temp_dir().join(format!("objetune-local-library-{}.sqlite", std::process::id()));
+        init_database(&db_path.to_string_lossy()).unwrap();
+        let album = serde_json::json!({
+            "id": "https://soundcloud.com/user/sets/album",
+            "kind": "album", "title": "Album", "thumbnail": null,
+            "tracks": [{"id": "sc-first", "title": "First", "artist": "Artist", "platform": "soundcloud"},
+                       {"id": "sc-second", "title": "Second", "artist": "Artist", "platform": "soundcloud"}]
+        });
+        assert_eq!(crate::get_soundcloud_collections(vec![album.clone()]).unwrap(), vec![album.clone()]);
+        let mut refreshed = album.clone();
+        refreshed["title"] = "Updated album".into();
+        crate::save_soundcloud_collection(refreshed.clone()).unwrap();
+
+        tauri::async_runtime::block_on(async {
+            let list = crate::create_playlist(crate::CreatePlaylistRequest {
+                name: " Test list ".to_owned(), description: None, cover_image: None,
+            }).await.unwrap();
+            assert_eq!(list.name, "Test list");
+            let make_track = |platform_id: &str| crate::create_track(crate::CreateTrackRequest {
+                platform: "youtube".to_owned(), platform_id: platform_id.to_owned(),
+                title: platform_id.to_owned(), artist: "Artist".to_owned(), duration: 125,
+                thumbnail: None, url: None, embed_url: "https://www.youtube.com/embed/example".to_owned(),
+                cover_art_url: None, album: None,
+            });
+            let first = make_track("first").await.unwrap();
+            let second = make_track("second").await.unwrap();
+            crate::add_track_to_playlist(list.id.clone(), second.id.clone()).await.unwrap();
+            crate::add_track_to_playlist(list.id.clone(), first.id.clone()).await.unwrap();
+            crate::add_track_to_playlist(list.id.clone(), second.id.clone()).await.unwrap();
+
+            DB_CONNECTION.lock().unwrap().take();
+            init_database(&db_path.to_string_lossy()).unwrap();
+            let actual = crate::get_soundcloud_collections(vec![album]).unwrap();
+            assert_eq!(actual, vec![refreshed]);
+            assert_eq!(crate::get_all_tracks().await.unwrap().len(), 2);
+            let tracks = crate::get_playlist_tracks(list.id.clone()).await.unwrap();
+            assert_eq!(tracks.into_iter().map(|track| track.id).collect::<Vec<_>>(), [second.id.clone(), first.id.clone()]);
+            crate::remove_track_from_playlist(list.id.clone(), second.id).await.unwrap();
+            let tracks = crate::get_playlist_tracks(list.id).await.unwrap();
+            assert_eq!(tracks.len(), 1);
+            assert_eq!(tracks[0].id, first.id);
+        });
+
+        DB_CONNECTION.lock().unwrap().take();
+        fs::remove_file(db_path).unwrap();
     }
 }

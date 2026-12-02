@@ -6,6 +6,7 @@ import './components/VinylRecord.css';
 import objetuneLogo from './objetune-logo.png';
 import { SearchBar } from './components/SearchBar';
 import { SearchCatalog } from './components/SearchCatalog';
+import { LocalPlaylists } from './components/LocalPlaylists';
 import { MusicCard } from './components/MusicCard';
 import { MiniPlayer } from './components/MiniPlayer';
 import { EmptyState } from './components/EmptyState';
@@ -24,6 +25,8 @@ import { setMode as setTauriMode } from './services/tauriApi';
 import { playerManager } from './services/playerManager';
 import {
   createTrack,
+  getSoundCloudCollections,
+  saveSoundCloudCollection,
   getAllTracks,
   checkTauri,
   getCurrentMode,
@@ -38,8 +41,6 @@ import type { YouTubeCatalogItem, YouTubeSearchMode } from './services/tauriApi'
 const tauriWindow = typeof window !== 'undefined' && (window as any).__TAURI_INTEGRATION__
   ? require('@tauri-apps/api/window')
   : null;
-
-const soundCloudCollectionKey = 'soundcloud-library-collections';
 
 function App() {
   // 앱 상태
@@ -88,15 +89,8 @@ function App() {
 
   // 로컬 트랙 및 플레이리스트
   const [localTracks, setLocalTracks] = useState<Track[]>([]);
-  const [soundCloudCollections, setSoundCloudCollections] = useState<SoundCloudCollection[]>(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem(soundCloudCollectionKey) || '[]');
-      return Array.isArray(saved) ? saved : [];
-    } catch {
-      return [];
-    }
-  });
-
+  const [soundCloudCollections, setSoundCloudCollections] = useState<SoundCloudCollection[]>([]);
+  const [showPlaylists, setShowPlaylists] = useState(false);
 
   // 큐 패널 상태
   const [queuePanelOpen, setQueuePanelOpen] = useState(false);
@@ -125,6 +119,13 @@ function App() {
           setCurrentMode(mode);
 
           setLocalTracks(await getAllTracks());
+          try {
+            const collections = await getSoundCloudCollections();
+            setSoundCloudCollections(previous => Array.from(new Map([...collections, ...previous]
+              .map(collection => [collection.id, collection])).values()));
+          } catch {
+            setAlbumStatus('저장된 SoundCloud 목록을 불러오지 못했습니다.');
+          }
         } else {
           // 개발 모드: 빈 상태
           setCurrentMode('shell');
@@ -159,15 +160,15 @@ function App() {
   }, []);
 
   // 필터링된 트랙 목록
-  const visibleCatalog = platformFilter === 'soundcloud' ? soundCloudCollections : catalog;
-  const filteredTracks: Track[] = youtubeResults ?? localTracks.filter(track => {
-    if (platformFilter === 'soundcloud' && track.platform !== 'soundcloud') return false;
-    const matchesSearch = track.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                          track.artist.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                          track.album.toLowerCase().includes(searchQuery.toLowerCase());
-
-    return matchesSearch;
-  });
+  const query = searchQuery.trim().toLowerCase();
+  const matchesTrack = (track: Track) => [track.title, track.artist, track.album].some(value =>
+    value.toLowerCase().includes(query));
+  const visibleCatalog = platformFilter === 'soundcloud'
+    ? soundCloudCollections.filter(collection => collection.title.toLowerCase().includes(query)
+      || collection.tracks.some(matchesTrack))
+    : catalog;
+  const filteredTracks: Track[] = youtubeResults ?? localTracks.filter(track =>
+    (platformFilter !== 'soundcloud' || track.platform === 'soundcloud') && matchesTrack(track));
 
   const isTurntableMode = currentMode === 'turntable';
   const turntableTrack = nowPlaying.track;
@@ -349,9 +350,9 @@ function App() {
   const handleSoundCloudUrlSubmit = async (url: string) => {
     const item = await readSoundCloudItem(url);
     if ('collection' in item) {
-      const updated = [...soundCloudCollections.filter(entry => entry.id !== item.collection.id), item.collection];
-      localStorage.setItem(soundCloudCollectionKey, JSON.stringify(updated));
-      setSoundCloudCollections(updated);
+      const collection = item.collection;
+      await saveSoundCloudCollection(collection);
+      setSoundCloudCollections(previous => [...previous.filter(entry => entry.id !== collection.id), collection]);
       const warning = item.collection.unavailable
         ? ' 불러올 수 없는 곡 ' + item.collection.unavailable + '개를 제외했습니다.' : '';
       setAlbumStatus(item.collection.title + '을(를) 라이브러리에 등록했습니다.' + warning);
@@ -654,7 +655,13 @@ function App() {
                 <main className="vw-content" role="main">
                   <div className="vw-content__header">
                     <h1 className="vw-content__title">Library</h1>
+                    <button type="button" className="vw-search-bar__submit" aria-expanded={showPlaylists}
+                      onClick={() => setShowPlaylists(open => !open)}>내 플레이리스트</button>
                   </div>
+                  {showPlaylists && (
+                    <LocalPlaylists tracks={[...localTracks, ...(youtubeResults ?? []), ...soundCloudCollections.flatMap(album => album.tracks)]}
+                      onPlay={tracks => void handlePlay(tracks[0], tracks)} />
+                  )}
 
                   {/* 오류 상태 */}
                   {error && (
