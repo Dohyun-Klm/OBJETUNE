@@ -126,3 +126,4 @@ Tauri CLI에서 `cargo tauri build --ci --bundles nsis -- --offline`을 실행�
 ## 2026-12-02 · 로컬 라이브러리와 LP 개선
 
 - React 테스트 36개와 TypeScript 검사가 통과했다. SQLite 통합 테스트는 DB 재열기, 수록 순서, 중복 추가·이관 및 일반 곡 조회를 검증했다.
+- Edge의 400×300, 800×600, 1440×900에서 결과 1·3·4개의 카드 크기와 열 수를 확인했다.

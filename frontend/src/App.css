@@ -283,9 +283,12 @@
 }
 
 .vw-catalog ul {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr));
-  gap: 0.6rem;
+  --catalog-card-width: 20rem;
+  --catalog-gap: 0.6rem;
+  display: flex;
+  flex-wrap: wrap;
+  max-width: calc(3 * var(--catalog-card-width) + 2 * var(--catalog-gap));
+  gap: var(--catalog-gap);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -293,7 +296,10 @@
 
 .vw-catalog__item {
   display: grid;
-  grid-template-columns: 2.65rem minmax(0, 1fr) auto;
+  grid-template-columns: 3.25rem minmax(0, 1fr) auto;
+  box-sizing: border-box;
+  flex: 0 0 min(100%, var(--catalog-card-width));
+  min-height: 4.75rem;
   align-items: center;
   gap: 0.6rem;
   min-width: 0;
@@ -363,8 +369,4 @@
     line-height: 1.15;
   }
 
-  .vw-catalog__item {
-    grid-template-columns: 2rem minmax(0, 1fr) auto;
-    padding: 0.25rem 0.45rem;
-  }
 }
