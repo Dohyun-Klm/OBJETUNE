@@ -111,6 +111,18 @@
   transition: background 0.2s;
 }
 
+.vw-search-bar__youtube-submit,
+.vw-turntable-toolbar:not(.vw-turntable-toolbar--lp) .vw-mode-switch button {
+  box-sizing: border-box;
+  width: var(--toolbar-button-width);
+  height: var(--toolbar-button-height);
+  padding: 0;
+}
+
+.vw-search-bar__short-name {
+  display: none;
+}
+
 @media (max-width: 650px) {
   .vw-search-bar,
   .vw-search-bar__url-form,
@@ -158,12 +170,18 @@
 }
 
 @media (max-width: 480px) {
+  .vw-search-bar__full-name,
   .vw-search-bar__lever {
     display: none;
   }
 
-  .vw-search-bar__filter {
-    font-size: 0.75rem;
+  .vw-search-bar__short-name {
+    display: inline-block;
+  }
+
+  .vw-search-bar .vw-search-bar__filter {
+    font-size: 0.72rem;
+    padding-inline: 0.18rem;
   }
 }
 

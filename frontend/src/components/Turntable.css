@@ -1,10 +1,13 @@
 .vw-turntable-toolbar {
+  --toolbar-gap: clamp(0.85rem, 2vw, 2rem);
+  --toolbar-button-width: 3.625rem;
+  --toolbar-button-height: 2.75rem;
   position: relative;
   z-index: 20;
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  padding: 0.65rem clamp(0.85rem, 3vw, 2rem);
+  gap: var(--toolbar-gap);
+  padding: 0.65rem var(--toolbar-gap);
   background: var(--vw-bg-secondary);
   border-bottom: 1px solid var(--vw-border);
 }
@@ -19,7 +22,7 @@
 
 .vw-turntable-toolbar__brand {
   width: auto;
-  height: 2.125rem;
+  height: 3.1875rem;
   flex: 0 0 auto;
 }
 
@@ -239,12 +242,18 @@
 
 @media (max-width: 650px) {
   .vw-turntable-toolbar {
-    gap: 0.4rem;
-    padding-inline: 0.6rem;
+    --toolbar-gap: 0.4rem;
   }
 
   .vw-turntable-toolbar__brand {
-    height: 1.4rem;
+    height: 2.1rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .vw-turntable-toolbar {
+    --toolbar-button-width: 2rem;
+    --toolbar-button-height: 2rem;
   }
 }
 

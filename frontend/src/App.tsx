@@ -597,7 +597,7 @@ function App() {
         <header className={isTurntableMode ? "vw-turntable-toolbar vw-turntable-toolbar--lp" : "vw-turntable-toolbar"}>
           {!isTurntableMode && (
             <>
-              <img className="vw-turntable-toolbar__brand" src={objetuneLogo} alt="OBJETUNE" width={1019} height={339} />
+              <img className="vw-turntable-toolbar__brand" src={objetuneLogo} alt="OBJETUNE" width={1666} height={376} />
               <SearchBar
                 value={searchQuery}
                 onSearch={(query) => {

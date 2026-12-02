@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import './SearchBar.css';
+import { MusicCardIcon } from './MusicCard';
 import { PlatformFilter } from '../types';
 import { parseSoundCloudUrl } from '../services/soundCloudLibrary';
 import type { YouTubeSearchMode } from '../services/tauriApi';
@@ -82,9 +83,9 @@ export const SearchBar: React.FC<SearchBarProps> = ({
         aria-label="SoundCloud 모드"
         title="YouTube / SoundCloud 전환"
       >
-        <span aria-hidden="true">YouTube</span>
+        <span aria-hidden="true"><span className="vw-search-bar__full-name">YouTube</span><span className="vw-search-bar__short-name">YT</span></span>
         <span className="vw-search-bar__lever" aria-hidden="true" />
-        <span aria-hidden="true">SoundCloud</span>
+        <span aria-hidden="true"><span className="vw-search-bar__full-name">SoundCloud</span><span className="vw-search-bar__short-name">SC</span></span>
       </button>
       
       {/* Search input area - right side */}
@@ -142,7 +143,11 @@ export const SearchBar: React.FC<SearchBarProps> = ({
               placeholder={placeholder}
               aria-label="Search music"
             />
-            <button type="submit" className="vw-search-bar__submit" disabled={!value.trim()}>검색</button>
+            <button type="submit" className="vw-search-bar__submit vw-search-bar__youtube-submit"
+              disabled={!value.trim()} aria-label="검색" title="검색">
+              <span className="vw-search-bar__full-name">검색</span>
+              <span className="vw-search-bar__short-name"><MusicCardIcon name="search" size={16} /></span>
+            </button>
           </form>
         )}
       </div>

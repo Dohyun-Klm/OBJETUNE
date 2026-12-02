@@ -127,3 +127,4 @@ Tauri CLI에서 `cargo tauri build --ci --bundles nsis -- --offline`을 실행�
 
 - React 테스트 36개와 TypeScript 검사가 통과했다. SQLite 통합 테스트는 DB 재열기, 수록 순서, 중복 추가·이관 및 일반 곡 조회를 검증했다.
 - Edge의 400×300, 800×600, 1440×900에서 결과 1·3·4개의 카드 크기와 열 수를 확인했다.
+- Edge의 400×300, 800×600, 1440×900에서 로고 크기와 좌우 간격, 검색·LP 버튼의 일치, YouTube 및 SoundCloud 한 줄 배치를 확인했다.
