@@ -80,7 +80,7 @@
 .vw-turntable__body::after {
   content: '';
   position: absolute;
-  inset: 2%;
+  inset: 0;
   border-radius: 50%;
   background: conic-gradient(from 10deg, #0007, #ffffff32 13%, #0008 29%, #000a 41%, #ffffff2e 60%, #0006 74%, #ffffff1a 87%, #0007);
   mask-image: radial-gradient(circle closest-side, transparent 39%, #000 51% 97%, transparent 99%);

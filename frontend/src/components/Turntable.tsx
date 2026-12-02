@@ -69,7 +69,8 @@ export const Turntable: React.FC<TurntableProps> = ({
   const track = hasTrack ? nowPlaying?.track : undefined;
   const groovePosition = Number.isFinite(progress) ? Math.min(1, Math.max(0, progress)) : 0;
   const isTracking = hasTrack && isPlaying;
-  const tonearmAngle = isTracking ? 3 + 22 * groovePosition : -12;
+  // In the arm SVG, these angles put the stylus at the outer groove and the inner matte boundary.
+  const tonearmAngle = isTracking ? 18 * groovePosition : -12;
 
   return (
     <section className={'vw-turntable-container ' + className} aria-label="Turntable">
