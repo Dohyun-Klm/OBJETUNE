@@ -79,6 +79,7 @@ function App() {
 
   // 로딩 및 오류 상태
   const [error, setError] = useState<string | null>(null);
+  const [playbackError, setPlaybackError] = useState<string | null>(null);
 
   // 현재 재생 상태 - 빈 상태에서 시작
   const [nowPlaying, setNowPlaying] = useState<NowPlaying>({
@@ -226,6 +227,7 @@ function App() {
     const subscriptions: Array<() => void> = [];
 
     const playSub = playerManager.on('play', (event) => {
+      setPlaybackError(null);
       setTurntablePlaybackState('playing');
       setNowPlaying(prev => ({ ...prev, isPlaying: true }));
     });
@@ -251,7 +253,7 @@ function App() {
 
     const errorSub = playerManager.on('error', (event) => {
       const errMsg = (event as any)?.message || '재생 오류가 발생했습니다';
-      setError(errMsg);
+      setPlaybackError(errMsg);
       setTurntablePlaybackState('stopped');
       setNowPlaying(prev => ({ ...prev, isPlaying: false }));
     });
@@ -285,6 +287,7 @@ function App() {
 
   const playTrack = useCallback(async (track: Track, intent: number) => {
     setError(null);
+    setPlaybackError(null);
     setTurntablePlaybackState('loading');
     const loadedTrack = await playerManager.load(track);
     if (intent !== playbackIntent.current) return;
@@ -313,9 +316,12 @@ function App() {
       await request;
     } catch (err) {
       if (intent !== playbackIntent.current) return;
-      setError(err instanceof Error ? err.message : '재생 중 오류가 발생했습니다');
+      setPlaybackError(err instanceof Error ? err.message : '재생 중 오류가 발생했습니다');
       setTurntablePlaybackState('stopped');
-      setNowPlaying(previous => ({ ...previous, isPlaying: false }));
+      if (track.platform === 'soundcloud') setTimeline(null);
+      setNowPlaying(previous => track.platform === 'soundcloud' && previous.track.id !== track.id
+        ? { ...previous, track, progress: 0, duration: track.duration, isPlaying: false }
+        : { ...previous, isPlaying: false });
     }
   }, [playTrack, updateQueue]);
 
@@ -437,17 +443,19 @@ function App() {
   // 재생/일시정지 토글
   const handlePlayPause = useCallback(async () => {
     try {
-      if (!nowPlaying.track.id) return;
+      if (!nowPlaying.track.id || turntablePlaybackState === 'loading') return;
       if (nowPlaying.isPlaying) {
         await playerManager.pause();
+      } else if (nowPlaying.track.platform === 'soundcloud' && playbackError) {
+        await handlePlay(nowPlaying.track);
       } else {
         await playerManager.play();
       }
     } catch (err) {
       const message = err instanceof Error ? err.message : '재생 제어 중 오류가 발생했습니다';
-      setError(message);
+      setPlaybackError(message);
     }
-  }, [nowPlaying.track.id, nowPlaying.isPlaying]);
+  }, [handlePlay, nowPlaying.track, nowPlaying.isPlaying, playbackError, turntablePlaybackState]);
 
   const handleSeek = useCallback(async (seconds: number) => {
     if (!turntableTrack.id || duration <= 0 || !Number.isFinite(seconds)) return;
@@ -793,7 +801,9 @@ function App() {
                   onNext={nextTrack ? handleNext : undefined}
                   className="vw-turntable--mode"
                 />
-                {error && isTurntableMode && !lpFullscreen && <p className="vw-error vw-lp-error" role="alert">{error}</p>}
+                {(playbackError || (error && !lpFullscreen)) && isTurntableMode && (
+                  <p className="vw-error vw-lp-error" role="alert">{playbackError || error}</p>
+                )}
             </div>
 
             {/* 라이브러리 모드 뷰 */}
@@ -802,9 +812,9 @@ function App() {
                 {/* 컨텐츠 영역 */}
                 <main ref={libraryContent} className="vw-content">
                   {/* 오류 상태 */}
-                  {error && (
+                  {(playbackError || error) && (
                     <div className="vw-error" role="alert">
-                      <p>{error}</p>
+                      <p>{playbackError || error}</p>
                     </div>
                   )}
 

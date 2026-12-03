@@ -14,6 +14,9 @@ import { loadSoundCloudAPI } from './platformAdapter';
 import { soundCloudArtist } from './soundCloudLibrary';
 import type { SoundCloudSound } from './soundCloudLibrary';
 
+const soundCloudUnavailable = 'SoundCloud에서 이 곡을 재생할 수 없습니다. SoundCloud 원본에서 재생 가능 여부를 확인해 주세요.';
+const soundCloudRegionRestricted = 'SoundCloud 지역 제한으로 현재 지역에서 이 곡을 재생할 수 없습니다.';
+
 // 이벤트 페이스
 interface EventCallback {
   (data: any): void;
@@ -55,6 +58,7 @@ class PlayerManager implements PlayerManagerInterface {
   private youtubePlayer: any = null;
   private soundcloudWidget: any = null;
   private soundcloudFrame: HTMLIFrameElement | null = null;
+  private soundCloudPlayTimeout: number | undefined;
   private youtubeApiLoaded: boolean = false;
 
   // 셔플/반복 상태
@@ -150,6 +154,7 @@ class PlayerManager implements PlayerManagerInterface {
    * SoundCloud Widget 로드
    */
   private async loadSoundCloud(track: Track): Promise<Track> {
+    this.isPlaying = false;
     if (!(window as any).SC?.Widget) await loadSoundCloudAPI();
     
     let timeout: number | undefined;
@@ -190,7 +195,7 @@ class PlayerManager implements PlayerManagerInterface {
               if (this.soundcloudWidget !== widget) return;
               const title = sound?.title?.trim();
               if (!title) {
-                reject(new Error('SoundCloud에서 재생할 수 있는 공개 트랙을 찾지 못했습니다.'));
+                reject(new Error(soundCloudUnavailable));
                 return;
               }
               const artwork = sound?.artwork_url || track.coverArtUrl || track.thumbnail;
@@ -212,25 +217,35 @@ class PlayerManager implements PlayerManagerInterface {
           });
           
           widget.bind(events.PLAY, () => {
+            if (this.soundcloudWidget !== widget) return;
+            this.clearSoundCloudPlayTimeout();
+            this.error = null;
             readDuration();
             this.isPlaying = true;
             this.notify('play', { state: 'playing' });
           });
           
           widget.bind(events.PAUSE, () => {
+            if (this.soundcloudWidget !== widget) return;
+            this.clearSoundCloudPlayTimeout();
             this.isPlaying = false;
             this.notify('pause', { state: 'paused' });
           });
           
           widget.bind(events.FINISH, () => {
+            if (this.soundcloudWidget !== widget) return;
+            this.clearSoundCloudPlayTimeout();
             this.isPlaying = false;
             this.notify('end', { state: 'stopped' });
           });
           
-          widget.bind(events.ERROR, (e?: { message?: string }) => {
-            this.error = e?.message || 'SoundCloud에서 이 트랙을 불러오거나 재생할 수 없습니다.';
-            this.notify('error', { message: this.error });
-            reject(new Error(this.error));
+          widget.bind(events.ERROR, (event?: { message?: string; errorMessage?: string }) => {
+            if (this.soundcloudWidget !== widget) return;
+            const detail = [event?.message, event?.errorMessage].join(' ');
+            const restricted = /geo[\s-]?block|not available in (?:your|this) (?:country|region|territory|location)|지역\s*제한|(?:국가|지역)에서[^.]*재생할 수 없/i.test(detail);
+            const message = restricted ? soundCloudRegionRestricted : soundCloudUnavailable;
+            this.reportSoundCloudError(message);
+            reject(new Error(message));
           });
         } else {
           reject(new Error('SoundCloud Widget을 불러오지 못했습니다.'));
@@ -331,6 +346,18 @@ class PlayerManager implements PlayerManagerInterface {
     this.notify('error', { message: this.error });
   }
 
+  private clearSoundCloudPlayTimeout(): void {
+    window.clearTimeout(this.soundCloudPlayTimeout);
+    this.soundCloudPlayTimeout = undefined;
+  }
+
+  private reportSoundCloudError(message: string): void {
+    this.clearSoundCloudPlayTimeout();
+    this.isPlaying = false;
+    this.error = message;
+    this.notify('error', { message });
+  }
+
   // 재생
   async play(): Promise<void> {
     if (!this.currentTrack) return;
@@ -338,7 +365,17 @@ class PlayerManager implements PlayerManagerInterface {
     if (this.currentTrack.platform === 'youtube' && this.youtubePlayer) {
       this.youtubePlayer.playVideo();
     } else if (this.currentTrack.platform === 'soundcloud' && this.soundcloudWidget) {
-      this.soundcloudWidget.play();
+      const widget = this.soundcloudWidget;
+      this.clearSoundCloudPlayTimeout();
+      // shortcut: classify a silent widget as a general failure unless it reports a cause.
+      this.soundCloudPlayTimeout = window.setTimeout(() => {
+        this.reportSoundCloudError(soundCloudUnavailable);
+      }, 12000);
+      try {
+        widget.play();
+      } catch {
+        this.reportSoundCloudError(soundCloudUnavailable);
+      }
     }
   }
 
@@ -349,6 +386,7 @@ class PlayerManager implements PlayerManagerInterface {
     if (this.currentTrack.platform === 'youtube' && this.youtubePlayer) {
       this.youtubePlayer.pauseVideo();
     } else if (this.currentTrack.platform === 'soundcloud' && this.soundcloudWidget) {
+      this.clearSoundCloudPlayTimeout();
       this.soundcloudWidget.pause();
     }
   }
@@ -504,6 +542,7 @@ class PlayerManager implements PlayerManagerInterface {
 
   // 플레이어 파괴
   destroy(): void {
+    this.clearSoundCloudPlayTimeout();
     if (this.youtubePlayer) {
       this.youtubePlayer.destroy();
       this.youtubePlayer = null;

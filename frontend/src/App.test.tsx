@@ -454,6 +454,34 @@ describe('App', () => {
     }
   });
 
+  it('keeps a failed SoundCloud song selected and lets the listener play the next queued song', async () => {
+    const first = { ...mockTracks[0], id: 'sc-blocked', title: 'Unavailable song', platform: 'soundcloud' as const };
+    const next = { ...first, id: 'sc-next', title: 'Playable song' };
+    const message = 'SoundCloud 지역 제한으로 현재 지역에서 이 곡을 재생할 수 없습니다.';
+    jest.spyOn(tauriApi, 'getAllTracks').mockResolvedValue([first, next]);
+    const load = jest.spyOn(playerManager, 'load').mockImplementation(async track => {
+      if (track.id === first.id) throw new Error(message);
+      return track;
+    });
+    jest.spyOn(playerManager, 'play').mockResolvedValue();
+    await act(async () => { render(<App />); });
+    fireEvent.click(screen.getByRole('switch', { name: 'SoundCloud 모드' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Play Unavailable song' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(message);
+    const mini = screen.getByRole('region', { name: 'Mini player' });
+    expect(within(mini).getByText(first.title)).toBeVisible();
+    fireEvent.click(within(mini).getByRole('button', { name: '재생' }));
+    await waitFor(() => expect(load.mock.calls).toEqual([[first], [first]]));
+    expect(await screen.findByRole('alert')).toHaveTextContent(message);
+    fireEvent.click(screen.getByRole('button', { name: 'Add Playable song to queue' }));
+    fireEvent.click(screen.getByRole('button', { name: 'LP' }));
+    expect(screen.getByRole('alert')).toHaveTextContent(message);
+    fireEvent.click(screen.getByRole('button', { name: '다음 곡' }));
+    await waitFor(() => expect(load).toHaveBeenLastCalledWith(next));
+    expect(await screen.findByRole('heading', { name: next.title })).toBeVisible();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
   it('opens YouTube albums, YouTube playlists and stored SoundCloud collections without playing them', async () => {
     const first = { ...mockTracks[0], title: 'First release track' };
     const second = { ...mockTracks[1], title: 'Second release track' };

@@ -65,13 +65,13 @@ it('uses the SoundCloud Widget title and artwork while keeping the saved track i
     isFavorite: true,
   };
 
-  const events = new Map<string, () => void>();
+  const events = new Map<string, (data?: { errorMessage?: string }) => void>();
   const widget = {
     play: jest.fn(),
     pause: jest.fn(),
     getDuration: (callback: (ms: number) => void) => callback(240000),
     seekTo: jest.fn(),
-    bind: (event: string, callback: () => void) => events.set(event, callback),
+    bind: (event: string, callback: (data?: { errorMessage?: string }) => void) => events.set(event, callback),
     getCurrentSound: (callback: (sound: object) => void) => callback({
       title: 'Still With You by JK of BTS',
       user: { username: '방탄소년단' },
@@ -87,7 +87,9 @@ it('uses the SoundCloud Widget title and artwork while keeping the saved track i
 
   const play = jest.fn();
   const pause = jest.fn();
-  const subscriptions = [playerManager.on('play', play), playerManager.on('pause', pause)];
+  const error = jest.fn();
+  const subscriptions = [playerManager.on('play', play), playerManager.on('pause', pause), playerManager.on('error', error)];
+  jest.useFakeTimers();
   try {
     const loading = playerManager.load(track);
     await Promise.resolve();
@@ -114,9 +116,42 @@ it('uses the SoundCloud Widget title and artwork while keeping the saved track i
     expect(pause).not.toHaveBeenCalled();
     events.get('pause')?.();
     expect(pause).toHaveBeenCalledTimes(1);
+    jest.advanceTimersByTime(12000);
+    expect(error).not.toHaveBeenCalled();
+
+    await playerManager.play();
+    events.get('error')?.({ errorMessage: 'This track is not available in your country.' });
+    expect(error).toHaveBeenLastCalledWith({ message: 'SoundCloud 지역 제한으로 현재 지역에서 이 곡을 재생할 수 없습니다.' });
+    expect(playerManager.getPlayerState()).toMatchObject({ isPlaying: false, isBuffering: false });
+    jest.advanceTimersByTime(12000);
+    expect(error).toHaveBeenCalledTimes(1);
+
+    await playerManager.play();
+    jest.advanceTimersByTime(12000);
+    expect(error).toHaveBeenLastCalledWith({ message: expect.stringContaining('SoundCloud 원본에서 재생 가능 여부를 확인') });
+    events.get('play')?.();
+    expect(playerManager.getPlayerState()).toMatchObject({ isPlaying: true, error: null });
+
+    const staleError = events.get('error');
+    const failedLoad = playerManager.load(track);
+    await Promise.resolve();
+    events.get('error')?.();
+    await expect(failedLoad).rejects.toThrow('SoundCloud에서 이 곡을 재생할 수 없습니다.');
+    expect(error).toHaveBeenCalledTimes(3);
+    staleError?.();
+    expect(error).toHaveBeenCalledTimes(3);
+
+    const retry = playerManager.load(track);
+    await Promise.resolve();
+    events.get('ready')?.();
+    await retry;
+    await playerManager.play();
+    events.get('play')?.();
+    expect(playerManager.getPlayerState()).toMatchObject({ isPlaying: true, error: null });
   } finally {
     subscriptions.forEach(subscription => subscription.unsubscribe());
     playerManager.destroy();
+    jest.useRealTimers();
     window.SC = originalSoundCloud;
   }
 });
