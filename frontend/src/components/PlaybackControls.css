@@ -30,10 +30,6 @@
   opacity: 0.5;
 }
 
-.vw-player-screen__details .vw-playback-progress {
-  margin-top: 1rem;
-}
-
 .vw-playback-volume {
   display: flex;
   flex: 0 1 auto;

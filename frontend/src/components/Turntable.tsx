@@ -93,46 +93,48 @@ export const Turntable: React.FC<TurntableProps> = ({
           <h1 className="vw-player-screen__title">{track?.title || 'Choose a record'}</h1>
           <p className="vw-player-screen__artist">{track?.artist || 'Select a track from your Library'}</p>
         </header>
-        <div className="vw-player-screen__transport">
-          {onSeek && <PlaybackProgress key={track?.id} position={position} duration={duration} onSeek={onSeek} />}
-          <div className="vw-player-controls" role="group" aria-label="Playback controls">
+        <div className="vw-player-controls" role="group" aria-label="Playback controls">
+          <button
+            className="vw-player-controls__secondary"
+            type="button"
+            onClick={onPrevious}
+            disabled={!onPrevious}
+            aria-label="Previous track"
+            title="이전 곡"
+          >
+            <PlaybackIcon name="previous" />
+          </button>
+          {showPlayButton && (
             <button
-              className="vw-player-controls__secondary"
+              className="vw-player-controls__primary"
               type="button"
-              onClick={onPrevious}
-              disabled={!onPrevious}
-              aria-label="Previous track"
-              title="이전 곡"
+              onClick={onPlayPause}
+              disabled={!hasTrack}
+              aria-label={isPlaying ? 'Pause' : 'Play'}
+              title={isPlaying ? '일시정지' : '재생'}
             >
-              <PlaybackIcon name="previous" />
+              <PlaybackIcon name={isPlaying ? 'pause' : 'play'} />
             </button>
-            {showPlayButton && (
-              <button
-                className="vw-player-controls__primary"
-                type="button"
-                onClick={onPlayPause}
-                disabled={!hasTrack}
-                aria-label={isPlaying ? 'Pause' : 'Play'}
-                title={isPlaying ? '일시정지' : '재생'}
-              >
-                <PlaybackIcon name={isPlaying ? 'pause' : 'play'} />
-              </button>
-            )}
-            <button
-              className="vw-player-controls__secondary"
-              type="button"
-              onClick={onNext}
-              disabled={!onNext}
-              aria-label="Next track"
-              title="다음 곡"
-            >
-              <PlaybackIcon name="next" />
-            </button>
-            {onVolumeChange && <VolumeControl volume={volume} onChange={onVolumeChange} />}
-          </div>
-          {queueControl}
+          )}
+          <button
+            className="vw-player-controls__secondary"
+            type="button"
+            onClick={onNext}
+            disabled={!onNext}
+            aria-label="Next track"
+            title="다음 곡"
+          >
+            <PlaybackIcon name="next" />
+          </button>
+          {onVolumeChange && <VolumeControl volume={volume} onChange={onVolumeChange} />}
         </div>
       </div>
+      {(onSeek || queueControl) && (
+        <div className="vw-player-screen__transport">
+          {onSeek && <PlaybackProgress key={track?.id} position={position} duration={duration} onSeek={onSeek} />}
+          {queueControl}
+        </div>
+      )}
     </section>
   );
 };
