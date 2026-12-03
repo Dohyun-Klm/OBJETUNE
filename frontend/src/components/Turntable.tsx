@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { VinylRecord } from './VinylRecord';
 import { NowPlaying, PlaybackState, Track } from '../types';
 import { PlaybackIcon, PlaybackProgress, VolumeControl } from './PlaybackControls';
@@ -40,7 +40,7 @@ function SleeveArtwork({ track }: { track: Track }) {
   )));
   const url = sources[index];
   if (!url) return null;
-  return <img key={url} src={url} alt=""
+  return <img key={url} src={url} alt="" draggable={false}
     onError={() => setIndex(index + 1)}
     onLoad={event => {
       if (url === larger && url !== original && event.currentTarget.naturalWidth < 300) setIndex(index + 1);
@@ -64,21 +64,52 @@ export const Turntable: React.FC<TurntableProps> = ({
   showPlayButton = true,
   className = '',
 }) => {
+  const [sleeveRaised, setSleeveRaised] = useState(false);
+
+  useEffect(() => {
+    if (!sleeveRaised) return;
+    const lowerSleeve = () => setSleeveRaised(false);
+    window.addEventListener('blur', lowerSleeve);
+    return () => window.removeEventListener('blur', lowerSleeve);
+  }, [sleeveRaised]);
+
   const isPlaying = playbackState === 'playing';
   const hasTrack = Boolean(nowPlaying?.track?.id && nowPlaying.track.title);
   const track = hasTrack ? nowPlaying?.track : undefined;
   const groovePosition = Number.isFinite(progress) ? Math.min(1, Math.max(0, progress)) : 0;
   const isTracking = hasTrack && isPlaying;
-  // In the arm SVG, these angles put the stylus at the outer groove and the inner matte boundary.
-  const tonearmAngle = isTracking ? 18 * groovePosition : -12;
+  // Match the reference images at 85% and 42% of the record radius.
+  const tonearmAngle = isTracking ? 3.2 + 21.2 * groovePosition : -12;
 
   return (
     <section className={'vw-turntable-container ' + className} aria-label="Turntable">
       <div className="vw-player-screen__art">
         {videoSleeve}
-        <div className="vw-player-screen__sleeve">
-          {track?.id && <SleeveArtwork key={track.id + (track.coverArtUrl || track.thumbnail)} track={track} />}
-        </div>
+        <button type="button" className="vw-player-screen__sleeve" disabled={!track}
+          aria-label="앨범 커버 앞으로 보기" title="누르고 있는 동안 앨범 커버를 앞으로 표시"
+          data-raised={Boolean(track && sleeveRaised)}
+          onPointerDown={event => {
+            if (event.button !== 0) return;
+            event.currentTarget.setPointerCapture?.(event.pointerId);
+            setSleeveRaised(true);
+          }}
+          onPointerUp={() => setSleeveRaised(false)}
+          onPointerCancel={() => setSleeveRaised(false)}
+          onLostPointerCapture={() => setSleeveRaised(false)}
+          onContextMenu={event => event.preventDefault()}
+          onKeyDown={event => {
+            if (event.key !== ' ' && event.key !== 'Enter') return;
+            event.preventDefault();
+            setSleeveRaised(true);
+          }}
+          onKeyUp={event => {
+            if (event.key !== ' ' && event.key !== 'Enter') return;
+            event.preventDefault();
+            setSleeveRaised(false);
+          }}
+          onBlur={() => setSleeveRaised(false)}>
+          {track && <SleeveArtwork key={track.id + (track.coverArtUrl || track.thumbnail)} track={track} />}
+        </button>
         <div className="vw-turntable" data-playback-state={playbackState}>
           <div className="vw-turntable__body">
             <VinylRecord isPlaying={isTracking} />

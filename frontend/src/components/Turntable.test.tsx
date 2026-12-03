@@ -103,19 +103,43 @@ describe('Turntable', () => {
     expect(screen.queryByTestId('hp-light')).not.toBeInTheDocument();
   });
 
-  it('starts inside the outer edge, parks on pause, and returns to the current groove', () => {
+  it('raises the cover only while held and lowers it on release, cancellation, or window blur', () => {
+    render(<Turntable nowPlaying={mockNowPlaying} playbackState="paused" onPlayPause={() => {}} />);
+    const sleeve = screen.getByRole('button', { name: '앨범 커버 앞으로 보기' });
+
+    const press = () => fireEvent(sleeve, new MouseEvent('pointerdown', { bubbles: true, button: 0 }));
+    press();
+    expect(sleeve).toHaveAttribute('data-raised', 'true');
+    fireEvent.pointerUp(sleeve);
+    expect(sleeve).toHaveAttribute('data-raised', 'false');
+
+    press();
+    fireEvent.pointerCancel(sleeve);
+    expect(sleeve).toHaveAttribute('data-raised', 'false');
+
+    press();
+    fireEvent.blur(window);
+    expect(sleeve).toHaveAttribute('data-raised', 'false');
+
+    fireEvent.keyDown(sleeve, { key: ' ' });
+    expect(sleeve).toHaveAttribute('data-raised', 'true');
+    fireEvent.keyUp(sleeve, { key: ' ' });
+    expect(sleeve).toHaveAttribute('data-raised', 'false');
+  });
+
+  it('follows the reference grooves and parks on pause and at the end of playback', () => {
     const props = { nowPlaying: mockNowPlaying, onPlayPause: jest.fn() };
     const { rerender } = render(<Turntable {...props} playbackState="playing" progress={0} />);
     const tonearm = screen.getByTestId('tonearm');
-    expect(tonearm).toHaveStyle('transform: rotate(0deg)');
+    expect(tonearm).toHaveStyle('transform: rotate(3.2deg)');
     rerender(<Turntable {...props} playbackState="playing" progress={0.5} />);
-    expect(tonearm).toHaveStyle('transform: rotate(9deg)');
+    expect(tonearm).toHaveStyle('transform: rotate(13.8deg)');
     rerender(<Turntable {...props} playbackState="paused" progress={0.5} />);
     expect(tonearm).toHaveStyle('transform: rotate(-12deg)');
     rerender(<Turntable {...props} playbackState="playing" progress={0.5} />);
-    expect(tonearm).toHaveStyle('transform: rotate(9deg)');
+    expect(tonearm).toHaveStyle('transform: rotate(13.8deg)');
     rerender(<Turntable {...props} playbackState="playing" progress={1.2} />);
-    expect(tonearm).toHaveStyle('transform: rotate(18deg)');
+    expect(tonearm).toHaveStyle('transform: rotate(24.4deg)');
     rerender(<Turntable {...props} playbackState="stopped" progress={1} />);
     expect(tonearm).toHaveStyle('transform: rotate(-12deg)');
   });
