@@ -103,28 +103,45 @@ describe('Turntable', () => {
     expect(screen.queryByTestId('hp-light')).not.toBeInTheDocument();
   });
 
-  it('raises the cover only while held and lowers it on release, cancellation, or window blur', () => {
+  it('temporarily raises the back item in both front modes', () => {
     render(<Turntable nowPlaying={mockNowPlaying} playbackState="paused" onPlayPause={() => {}} />);
     const sleeve = screen.getByRole('button', { name: '앨범 커버 앞으로 보기' });
+    const art = sleeve.parentElement;
+    const lpMode = screen.getByRole('button', { name: 'LP 앞' });
+    const coverMode = screen.getByRole('button', { name: '커버 앞' });
+    const press = (element: HTMLElement) =>
+      fireEvent(element, new MouseEvent('pointerdown', { bubbles: true, button: 0 }));
 
-    const press = () => fireEvent(sleeve, new MouseEvent('pointerdown', { bubbles: true, button: 0 }));
-    press();
-    expect(sleeve).toHaveAttribute('data-raised', 'true');
+    expect(lpMode).toHaveAttribute('aria-pressed', 'true');
+    expect(art).toHaveAttribute('data-front', 'lp');
+    press(sleeve);
+    expect(art).toHaveAttribute('data-front', 'cover');
     fireEvent.pointerUp(sleeve);
-    expect(sleeve).toHaveAttribute('data-raised', 'false');
+    expect(art).toHaveAttribute('data-front', 'lp');
 
-    press();
-    fireEvent.pointerCancel(sleeve);
-    expect(sleeve).toHaveAttribute('data-raised', 'false');
+    fireEvent.click(coverMode);
+    expect(coverMode).toHaveAttribute('aria-pressed', 'true');
+    expect(sleeve).toBeDisabled();
+    press(sleeve);
+    const lp = screen.getByRole('button', { name: 'LP 앞으로 보기' });
+    expect(art).toHaveAttribute('data-front', 'cover');
+    press(lp);
+    expect(art).toHaveAttribute('data-front', 'lp');
+    fireEvent.pointerCancel(lp);
+    expect(art).toHaveAttribute('data-front', 'cover');
 
-    press();
+    press(lp);
     fireEvent.blur(window);
-    expect(sleeve).toHaveAttribute('data-raised', 'false');
+    expect(art).toHaveAttribute('data-front', 'cover');
 
-    fireEvent.keyDown(sleeve, { key: ' ' });
-    expect(sleeve).toHaveAttribute('data-raised', 'true');
-    fireEvent.keyUp(sleeve, { key: ' ' });
-    expect(sleeve).toHaveAttribute('data-raised', 'false');
+    fireEvent.keyDown(lp, { key: ' ' });
+    expect(art).toHaveAttribute('data-front', 'lp');
+    fireEvent.keyUp(lp, { key: ' ' });
+    expect(art).toHaveAttribute('data-front', 'cover');
+
+    fireEvent.click(lpMode);
+    expect(art).toHaveAttribute('data-front', 'lp');
+    expect(sleeve).toBeEnabled();
   });
 
   it('follows the reference grooves and parks on pause and at the end of playback', () => {

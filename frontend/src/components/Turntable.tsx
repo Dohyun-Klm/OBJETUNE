@@ -64,14 +64,45 @@ export const Turntable: React.FC<TurntableProps> = ({
   showPlayButton = true,
   className = '',
 }) => {
-  const [sleeveRaised, setSleeveRaised] = useState(false);
+  const [coverFirst, setCoverFirst] = useState(false);
+  const [backHeld, setBackHeld] = useState(false);
+  const coverOnTop = coverFirst !== backHeld;
 
   useEffect(() => {
-    if (!sleeveRaised) return;
-    const lowerSleeve = () => setSleeveRaised(false);
-    window.addEventListener('blur', lowerSleeve);
-    return () => window.removeEventListener('blur', lowerSleeve);
-  }, [sleeveRaised]);
+    if (!backHeld) return;
+    const release = () => setBackHeld(false);
+    window.addEventListener('blur', release);
+    return () => window.removeEventListener('blur', release);
+  }, [backHeld]);
+
+  const chooseFront = (cover: boolean) => {
+    setBackHeld(false);
+    setCoverFirst(cover);
+  };
+
+  const releaseBack = () => setBackHeld(false);
+  const holdBack = {
+    onPointerDown: (event: React.PointerEvent<HTMLButtonElement>) => {
+      if (event.button !== 0 || event.isPrimary === false) return;
+      event.currentTarget.setPointerCapture?.(event.pointerId);
+      setBackHeld(true);
+    },
+    onPointerUp: releaseBack,
+    onPointerCancel: releaseBack,
+    onLostPointerCapture: releaseBack,
+    onContextMenu: (event: React.MouseEvent<HTMLButtonElement>) => event.preventDefault(),
+    onKeyDown: (event: React.KeyboardEvent<HTMLButtonElement>) => {
+      if (event.key !== ' ' && event.key !== 'Enter') return;
+      event.preventDefault();
+      setBackHeld(true);
+    },
+    onKeyUp: (event: React.KeyboardEvent<HTMLButtonElement>) => {
+      if (event.key !== ' ' && event.key !== 'Enter') return;
+      event.preventDefault();
+      releaseBack();
+    },
+    onBlur: releaseBack,
+  };
 
   const isPlaying = playbackState === 'playing';
   const hasTrack = Boolean(nowPlaying?.track?.id && nowPlaying.track.title);
@@ -83,36 +114,24 @@ export const Turntable: React.FC<TurntableProps> = ({
 
   return (
     <section className={'vw-turntable-container ' + className} aria-label="Turntable">
-      <div className="vw-player-screen__art">
+      <div className="vw-player-screen__front-mode" role="group" aria-label="LP와 커버 표시 순서">
+        <button type="button" className="vw-search-bar__submit" aria-pressed={!coverFirst}
+          onClick={() => chooseFront(false)}>LP 앞</button>
+        <button type="button" className="vw-search-bar__submit" aria-pressed={coverFirst}
+          onClick={() => chooseFront(true)}>커버 앞</button>
+      </div>
+      <div className="vw-player-screen__art" data-front={coverOnTop ? 'cover' : 'lp'}>
         {videoSleeve}
-        <button type="button" className="vw-player-screen__sleeve" disabled={!track}
-          aria-label="앨범 커버 앞으로 보기" title="누르고 있는 동안 앨범 커버를 앞으로 표시"
-          data-raised={Boolean(track && sleeveRaised)}
-          onPointerDown={event => {
-            if (event.button !== 0) return;
-            event.currentTarget.setPointerCapture?.(event.pointerId);
-            setSleeveRaised(true);
-          }}
-          onPointerUp={() => setSleeveRaised(false)}
-          onPointerCancel={() => setSleeveRaised(false)}
-          onLostPointerCapture={() => setSleeveRaised(false)}
-          onContextMenu={event => event.preventDefault()}
-          onKeyDown={event => {
-            if (event.key !== ' ' && event.key !== 'Enter') return;
-            event.preventDefault();
-            setSleeveRaised(true);
-          }}
-          onKeyUp={event => {
-            if (event.key !== ' ' && event.key !== 'Enter') return;
-            event.preventDefault();
-            setSleeveRaised(false);
-          }}
-          onBlur={() => setSleeveRaised(false)}>
+        <button type="button" className="vw-player-screen__sleeve" disabled={coverFirst || !track}
+          aria-label="앨범 커버 앞으로 보기" title={coverFirst ? undefined : '누르고 있는 동안 앨범 커버를 앞으로 표시'}
+          {...(!coverFirst && track ? holdBack : {})}>
           {track && <SleeveArtwork key={track.id + (track.coverArtUrl || track.thumbnail)} track={track} />}
         </button>
         <div className="vw-turntable" data-playback-state={playbackState}>
           <div className="vw-turntable__body">
             <VinylRecord isPlaying={isTracking} />
+            {coverFirst && <button type="button" className="vw-turntable__peek"
+              aria-label="LP 앞으로 보기" title="누르고 있는 동안 LP를 앞으로 표시" {...holdBack} />}
             <Tonearm angle={tonearmAngle} />
           </div>
         </div>

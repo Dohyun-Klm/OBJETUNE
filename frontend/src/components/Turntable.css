@@ -44,6 +44,24 @@
     var(--vw-bg-primary);
 }
 
+.vw-player-screen__front-mode {
+  position: absolute;
+  z-index: 2;
+  top: 0.65rem;
+  left: clamp(0.65rem, 2vw, 2rem);
+  display: flex;
+  gap: 0.25rem;
+}
+
+.vw-player-screen__front-mode button {
+  padding: 0.4rem 0.6rem;
+}
+
+.vw-player-screen__front-mode button[aria-pressed='true'] {
+  border-color: var(--vw-amber-primary);
+  color: var(--vw-text-primary);
+}
+
 .vw-player-screen__art {
   position: relative;
   isolation: isolate;
@@ -90,7 +108,7 @@
   cursor: pointer;
 }
 
-.vw-player-screen__sleeve[data-raised='true'] {
+.vw-player-screen__art[data-front='cover'] .vw-player-screen__sleeve {
   z-index: 3;
 }
 
@@ -156,6 +174,25 @@
   box-sizing: border-box;
   width: 100%;
   pointer-events: auto;
+}
+
+.vw-turntable__peek {
+  position: absolute;
+  z-index: 14;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.vw-turntable__peek:focus-visible {
+  outline-offset: -3px;
 }
 
 .vw-player-controls {
@@ -280,6 +317,10 @@
 }
 
 @media (max-height: 460px) {
+  .vw-player-screen__front-mode {
+    top: 0.25rem;
+  }
+
   .vw-turntable-toolbar {
     padding-block: 0.25rem;
   }
