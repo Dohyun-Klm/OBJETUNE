@@ -675,64 +675,63 @@ async fn get_playlist_tracks(playlist_id: String) -> Result<Vec<TrackResponse>, 
 
 #[tauri::command]
 async fn add_track_to_playlist(playlist_id: String, track_id: String) -> Result<bool, ErrorResponse> {
-    let conn_guard = DB_CONNECTION.lock().map_err(|e| ErrorResponse { 
-        message: format!("Database lock error: {}", e) 
-    })?;
-    let conn = conn_guard.as_ref().ok_or_else(|| ErrorResponse { 
-        message: "Database not initialized".to_string() 
-    })?;
-    
-    let track_exists: i64 = conn.query_row(
-        "SELECT EXISTS(SELECT 1 FROM tracks WHERE id = ?1)",
-        rusqlite::params![&track_id],
-        |row| row.get(0),
-    )?;
-    
-    if track_exists == 0 {
-        return Err(ErrorResponse { 
-            message: "Track not found".to_string() 
-        });
-    }
-    
-    let playlist_exists: i64 = conn.query_row(
-        "SELECT EXISTS(SELECT 1 FROM playlists WHERE id = ?1)",
-        rusqlite::params![&playlist_id],
-        |row| row.get(0),
-    )?;
-    
-    if playlist_exists == 0 {
-        return Err(ErrorResponse { 
-            message: "Playlist not found".to_string() 
-        });
-    }
-    
-    let already_added: i64 = conn.query_row(
-        "SELECT EXISTS(SELECT 1 FROM playlist_tracks WHERE playlist_id = ?1 AND track_id = ?2)",
-        rusqlite::params![&playlist_id, &track_id],
-        |row| row.get(0),
-    )?;
-    
-    if already_added == 1 {
-        return Ok(true);
-    }
-    
-    let max_position: i64 = conn.query_row(
-        "SELECT COALESCE(MAX(position), 0) FROM playlist_tracks WHERE playlist_id = ?1",
-        rusqlite::params![&playlist_id],
-        |row| row.get(0),
-    )?;
-    
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs() as i64;
-    
-    conn.execute(
-        "INSERT INTO playlist_tracks (playlist_id, track_id, position, added_at) VALUES (?1, ?2, ?3, ?4)",
-        rusqlite::params![&playlist_id, &track_id, max_position + 1, now],
-    )?;
-    
+    let guard = DB_CONNECTION.lock()?;
+    let conn = guard.as_ref().ok_or_else(|| ErrorResponse { message: "Database not initialized".into() })?;
+    append_to_playlist(conn, &playlist_id, &[track_id])?;
     Ok(true)
+}
+
+#[tauri::command]
+fn add_tracks_to_playlist(playlist_id: String, tracks: Vec<CreateTrackRequest>) -> Result<usize, ErrorResponse> {
+    if tracks.is_empty() {
+        return Err(ErrorResponse { message: "추가할 수 있는 곡을 찾지 못했습니다.".into() });
+    }
+    let mut guard = DB_CONNECTION.lock()?;
+    let conn = guard.as_mut().ok_or_else(|| ErrorResponse { message: "Database not initialized".into() })?;
+    let transaction = conn.transaction()?;
+    let mut ids = Vec::with_capacity(tracks.len());
+    for req in tracks {
+        if !matches!(req.platform.as_str(), "youtube" | "soundcloud")
+            || req.platform_id.trim().is_empty() || req.platform_id == "unknown"
+        {
+            return Err(ErrorResponse { message: "곡 식별자가 올바르지 않습니다.".into() });
+        }
+        let id = format!("{}-{}", req.platform, req.platform_id);
+        let exists: bool = transaction.query_row(
+            "SELECT EXISTS(SELECT 1 FROM tracks WHERE id = ?1)", [&id], |row| row.get(0),
+        )?;
+        if !exists {
+            save_track(&transaction, req)?;
+        }
+        ids.push(id);
+    }
+    let added = append_to_playlist(&transaction, &playlist_id, &ids)?;
+    transaction.commit()?;
+    Ok(added)
+}
+
+fn append_to_playlist(conn: &rusqlite::Connection, playlist_id: &str, ids: &[String]) -> Result<usize, ErrorResponse> {
+    let exists: bool = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM playlists WHERE id = ?1)", [playlist_id], |row| row.get(0),
+    )?;
+    if !exists {
+        return Err(ErrorResponse { message: "플레이리스트를 찾을 수 없습니다.".into() });
+    }
+    let next: i64 = conn.query_row(
+        "SELECT COALESCE(MAX(position), 0) + 1 FROM playlist_tracks WHERE playlist_id = ?1",
+        [playlist_id], |row| row.get(0),
+    )?;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs() as i64;
+    let mut insert = conn.prepare(
+        "INSERT INTO playlist_tracks (playlist_id, track_id, position, added_at) VALUES (?1, ?2, ?3, ?4)
+         ON CONFLICT(playlist_id, track_id) DO NOTHING",
+    )?;
+    let mut added = 0;
+    for id in ids {
+        added += insert.execute(rusqlite::params![playlist_id, id, next + added as i64, now])?;
+    }
+    Ok(added)
 }
 
 #[tauri::command]
@@ -1685,6 +1684,7 @@ pub fn run() {
             get_playlists,
             get_playlist_tracks,
             add_track_to_playlist,
+            add_tracks_to_playlist,
             move_playlist_track,
             remove_track_from_playlist,
             delete_playlist,

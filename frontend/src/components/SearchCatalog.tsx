@@ -5,11 +5,12 @@ import type { SoundCloudCollection } from '../services/soundCloudLibrary';
 
 type CatalogItem = YouTubeCatalogItem | SoundCloudCollection;
 
-export function SearchCatalog({ items, busyAlbum, onAlbum, onArtist }: {
+export function SearchCatalog({ items, busyAlbum, onAlbum, onArtist, onAddToPlaylist }: {
   items: CatalogItem[];
   busyAlbum: string | null;
   onAlbum: (item: CatalogItem, play: boolean) => void;
   onArtist: (item: CatalogItem) => void;
+  onAddToPlaylist: (item: CatalogItem, trigger: HTMLButtonElement) => void;
 }) {
   return (
     <>
@@ -36,6 +37,10 @@ export function SearchCatalog({ items, busyAlbum, onAlbum, onArtist }: {
                         <button type="button" className="vw-card-action" disabled={busyAlbum !== null}
                           onClick={() => onAlbum(item, false)} aria-label={item.title + ' 앨범 큐에 추가'} title="앨범 큐에 추가">
                           <MusicCardIcon name="add" />
+                        </button>
+                        <button type="button" className="vw-card-action" title="플레이리스트에 추가"
+                          aria-label={item.title + ' 앨범을 플레이리스트에 추가'} onClick={event => onAddToPlaylist(item, event.currentTarget)}>
+                          <MusicCardIcon name="playlistAdd" size={17} />
                         </button>
                       </div>
                     : <button type="button" className="vw-card-action" onClick={() => onArtist(item)}

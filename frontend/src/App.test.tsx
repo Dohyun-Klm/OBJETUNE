@@ -349,6 +349,36 @@ describe('App', () => {
     }
   });
 
+  it('adds a search song and an album to a chosen playlist without changing playback', async () => {
+    const song = mockTracks[1];
+    const album = { id: 'chosen-album', kind: 'album' as const, title: 'Test collection', thumbnail: null };
+    const second = { ...song, id: 'album-second', title: 'Second song' };
+    jest.spyOn(tauriApi, 'getPlaylists').mockResolvedValue(mockPlaylists);
+    jest.spyOn(tauriApi, 'searchYouTubeTracks').mockResolvedValue({ tracks: [song], continuation: null, catalog: [album] });
+    const fetchAlbum = jest.spyOn(tauriApi, 'getYouTubeAlbumTracks').mockResolvedValue([song, second]);
+    const save = jest.spyOn(tauriApi, 'addTracksToPlaylist').mockResolvedValue(1);
+    const play = jest.spyOn(playerManager, 'play');
+    await act(async () => { render(<App />); });
+    const search = screen.getByLabelText('Search music');
+    fireEvent.change(search, { target: { value: 'test' } });
+    fireEvent.submit(search.closest('form')!);
+    const chooseAndAdd = async (name: string) => {
+      const trigger = await screen.findByRole('button', { name });
+      fireEvent.click(trigger);
+      const panel = screen.getByRole('region', { name: '플레이리스트에 추가' });
+      const picker = await within(panel).findByRole('combobox', { name: '플레이리스트 선택' });
+      fireEvent.change(picker, { target: { value: mockPlaylists[1].id } });
+      fireEvent.click(within(panel).getByRole('button', { name: '추가' }));
+      await waitFor(() => expect(screen.queryByRole('region', { name: '플레이리스트에 추가' })).not.toBeInTheDocument());
+    };
+    await chooseAndAdd(song.title + ' 플레이리스트에 추가');
+    expect(save).toHaveBeenLastCalledWith(mockPlaylists[1].id, [song]);
+    await chooseAndAdd(album.title + ' 앨범을 플레이리스트에 추가');
+    expect(fetchAlbum).toHaveBeenCalledWith(album);
+    expect(save).toHaveBeenLastCalledWith(mockPlaylists[1].id, [song, second]);
+    expect(play).not.toHaveBeenCalled();
+  });
+
   it('reuses the same YouTube mount, volume and queue order when changing modes', async () => {
     const load = jest.spyOn(playerManager, 'load').mockImplementation(async track => {
       const mount = document.getElementById('youtube-player-container')!;

@@ -6,6 +6,7 @@ interface MusicCardProps {
   track: Track;
   onPlay?: (track: Track) => void;
   onFavoriteToggle?: (track: Track) => void;
+  onAddToPlaylist?: (track: Track, trigger: HTMLButtonElement) => void;
   onAddToQueue?: (track: Track) => void;
   className?: string;
 }
@@ -29,6 +30,11 @@ export const MusicCardIcon: React.FC<{ name: string; className?: string; size?: 
         <path d="m15 15 5 5" />
       </svg>
     ),
+    playlistAdd: (
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" strokeWidth={2} stroke="currentColor" strokeLinecap="round">
+        <path d="M3 6h12M3 11h12M3 16h7m7-3v8m-4-4h8" />
+      </svg>
+    ),
     add: (
       <svg width={size} height={size} viewBox="0 0 24 24" fill="none" strokeWidth={2} stroke="currentColor">
         <line x1="12" y1="7" x2="12" y2="17" />
@@ -50,6 +56,7 @@ export const MusicCard: React.FC<MusicCardProps> = ({
   onPlay,
   onFavoriteToggle,
   onAddToQueue,
+  onAddToPlaylist,
   className = '',
 }) => {
   const handlePlay = (e: React.MouseEvent) => {
@@ -97,6 +104,15 @@ export const MusicCard: React.FC<MusicCardProps> = ({
               title="Add to queue"
             >
               <MusicCardIcon name="add" size={14} />
+            </button>
+          )}
+          {onAddToPlaylist && (
+            <button type="button" className="vw-card-action" title="플레이리스트에 추가"
+              aria-label={track.title + ' 플레이리스트에 추가'} onClick={event => {
+                event.stopPropagation();
+                onAddToPlaylist(track, event.currentTarget);
+              }}>
+              <MusicCardIcon name="playlistAdd" size={17} />
             </button>
           )}
           {onFavoriteToggle && (

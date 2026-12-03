@@ -26,6 +26,7 @@ import { setMode as setTauriMode } from './services/tauriApi';
 import { playerManager } from './services/playerManager';
 import {
   createTrack,
+  addTracksToPlaylist,
   getSoundCloudCollections,
   saveSoundCloudCollection,
   getAllTracks,
@@ -42,6 +43,8 @@ import type { YouTubeCatalogItem, YouTubeSearchMode } from './services/tauriApi'
 const tauriWindow = typeof window !== 'undefined' && (window as any).__TAURI_INTEGRATION__
   ? require('@tauri-apps/api/window')
   : null;
+
+type PlaylistSource = Track | YouTubeCatalogItem | SoundCloudCollection;
 
 function App() {
   // 앱 상태
@@ -91,7 +94,9 @@ function App() {
   // 로컬 트랙 및 플레이리스트
   const [localTracks, setLocalTracks] = useState<Track[]>([]);
   const [soundCloudCollections, setSoundCloudCollections] = useState<SoundCloudCollection[]>([]);
-  const [showPlaylists, setShowPlaylists] = useState(false);
+  const [playlistPanel, setPlaylistPanel] = useState<'manage' | { source: PlaylistSource; trigger: HTMLButtonElement } | null>(null);
+  const playlistsToggle = useRef<HTMLButtonElement>(null);
+  const addition = typeof playlistPanel === 'object' ? playlistPanel : null;
 
   // 큐 패널 상태
   const [queuePanelOpen, setQueuePanelOpen] = useState(false);
@@ -460,6 +465,25 @@ function App() {
     }
   };
 
+  const openPlaylistPicker = (source: PlaylistSource, trigger: HTMLButtonElement) => {
+    setPlaylistPanel({ source, trigger });
+  };
+
+  const closePlaylistPanel = () => {
+    setPlaylistPanel(current => current === playlistPanel ? null : current);
+    (addition?.trigger ?? playlistsToggle.current)?.focus();
+  };
+
+  const addSelectionToPlaylist = async (playlistId: string) => {
+    if (!addition) return;
+    const source = addition.source;
+    const tracks = 'platform' in source ? [source] : 'tracks' in source ? source.tracks : await getYouTubeAlbumTracks(source);
+    if (!tracks.length) throw new Error('목록에 추가할 수 있는 곡을 찾지 못했습니다.');
+    const added = await addTracksToPlaylist(playlistId, tracks);
+    setAlbumStatus(added ? source.title + ' · ' + added + '곡을 플레이리스트에 추가했습니다.' : '이미 플레이리스트에 있는 곡입니다.');
+    closePlaylistPanel();
+  };
+
   const moveQueueTrack = (trackId: string, targetId: string) => {
     if (trackId === targetId) return;
     updateQueue(previous => {
@@ -548,12 +572,12 @@ function App() {
                 onYouTubeSearch={handleYouTubeSearch}
                 onSoundCloudUrlSubmit={handleSoundCloudUrlSubmit}
               />
-              <button type="button" className="vw-search-bar__submit vw-playlists-toggle"
-                aria-expanded={showPlaylists} aria-controls={showPlaylists ? 'local-playlists' : undefined}
-                onClick={() => setShowPlaylists(open => !open)}>내 플레이리스트</button>
-              {showPlaylists && (
-                <LocalPlaylists tracks={[...localTracks, ...(youtubeResults ?? []), ...soundCloudCollections.flatMap(album => album.tracks)]}
-                  onPlay={(tracks, first) => void handlePlay(first, tracks)} onClose={() => setShowPlaylists(false)} />
+              <button type="button" ref={playlistsToggle} className="vw-search-bar__submit vw-playlists-toggle"
+                aria-expanded={playlistPanel === 'manage'} aria-controls={playlistPanel === 'manage' ? 'local-playlists' : undefined}
+                onClick={() => playlistPanel === 'manage' ? closePlaylistPanel() : setPlaylistPanel('manage')}>내 플레이리스트</button>
+              {playlistPanel && (
+                <LocalPlaylists addition={addition ? { title: addition.source.title, onAdd: addSelectionToPlaylist } : undefined}
+                  onPlay={(tracks, first) => void handlePlay(first, tracks)} onClose={closePlaylistPanel} />
               )}
             </>
           )}
@@ -609,7 +633,7 @@ function App() {
                     />
                   )}
 
-                  <SearchCatalog items={visibleCatalog} busyAlbum={addingAlbum} onAlbum={handleAlbum}
+                  <SearchCatalog items={visibleCatalog} busyAlbum={addingAlbum} onAlbum={handleAlbum} onAddToPlaylist={openPlaylistPicker}
                     onArtist={artist => {
                       setSearchQuery(artist.title);
                       void handleYouTubeSearch(artist.title);
@@ -625,6 +649,7 @@ function App() {
                           track={track}
                           onPlay={track => void handlePlay(track, [track])}
                           onAddToQueue={handleAddToQueue}
+                          onAddToPlaylist={openPlaylistPicker}
                         />
                       ))}
                       </div>

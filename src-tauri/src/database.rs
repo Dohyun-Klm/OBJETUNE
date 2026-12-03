@@ -371,9 +371,22 @@ mod tests {
             let tracks = crate::get_playlist_tracks(list.id.clone()).await.unwrap();
             assert_eq!(tracks.into_iter().map(|track| track.id).collect::<Vec<_>>(), [first.id.clone(), second.id.clone()]);
             crate::remove_track_from_playlist(list.id.clone(), second.id).await.unwrap();
-            let tracks = crate::get_playlist_tracks(list.id).await.unwrap();
+            let tracks = crate::get_playlist_tracks(list.id.clone()).await.unwrap();
             assert_eq!(tracks.len(), 1);
             assert_eq!(tracks[0].id, first.id);
+            let request = |id: &str| crate::CreateTrackRequest {
+                platform: "youtube".to_owned(), platform_id: id.to_owned(), title: id.to_owned(),
+                artist: "Artist".to_owned(), duration: 125, thumbnail: None, url: None,
+                embed_url: "https://www.youtube.com/embed/example".to_owned(), cover_art_url: None, album: None,
+            };
+            assert!(crate::add_tracks_to_playlist(list.id.clone(), vec![request("rollback"), request("")]).is_err());
+            assert!(!crate::get_all_tracks(None).await.unwrap().iter().any(|track| track.platform_id == "rollback"));
+            let added = crate::add_tracks_to_playlist(list.id.clone(), vec![request("first"), request("fourth"), request("third"), request("fourth")]).unwrap();
+            assert_eq!(added, 2);
+            DB_CONNECTION.lock().unwrap().take();
+            init_database(&db_path.to_string_lossy()).unwrap();
+            let tracks = crate::get_playlist_tracks(list.id).await.unwrap();
+            assert_eq!(tracks.into_iter().map(|track| track.platform_id).collect::<Vec<_>>(), ["first", "fourth", "third"]);
         });
 
         DB_CONNECTION.lock().unwrap().take();

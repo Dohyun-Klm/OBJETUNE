@@ -75,6 +75,21 @@ export async function checkTauri(): Promise<boolean> {
 }
 
 // Track API
+function toTrackRequest(track: Partial<Track> & Pick<Track, 'platform' | 'embedUrl'>) {
+  return {
+    platform: track.platform,
+    platform_id: track.platformId || 'unknown',
+    title: track.title,
+    artist: track.artist,
+    duration: track.duration || 0,
+    thumbnail: track.thumbnail,
+    url: track.url,
+    embed_url: track.embedUrl,
+    cover_art_url: track.coverArtUrl,
+    album: track.album || null,
+  }
+}
+
 export async function createTrack(track: Partial<Track> & Pick<Track, 'platform' | 'embedUrl'>, registerSoundCloud = false): Promise<Track | null> {
   if (!(await checkTauri())) {
     console.warn('Tauri API not available, track not saved to database');
@@ -98,18 +113,7 @@ export async function createTrack(track: Partial<Track> & Pick<Track, 'platform'
       is_favorite: boolean;
     }>('create_track', {
       registerSoundcloud: registerSoundCloud,
-      req: {
-        platform: track.platform,
-        platform_id: track.platformId || 'unknown',
-        title: track.title,
-        artist: track.artist,
-        duration: track.duration || 0,
-        thumbnail: track.thumbnail,
-        url: track.url,
-        embed_url: track.embedUrl,
-        cover_art_url: track.coverArtUrl,
-        album: track.album || null,
-      }
+      req: toTrackRequest(track),
     });
 
     return {
@@ -275,6 +279,10 @@ export async function addTrackToPlaylist(playlistId: string, trackId: string): P
     console.error('Failed to add track to playlist:', error);
     return false;
   }
+}
+
+export async function addTracksToPlaylist(playlistId: string, tracks: Track[]) {
+  return invoke<number>('add_tracks_to_playlist', { playlistId, tracks: tracks.map(toTrackRequest) });
 }
 
 export async function movePlaylistTrack(playlistId: string, sourceId: string, targetId: string) {

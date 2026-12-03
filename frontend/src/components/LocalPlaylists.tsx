@@ -1,18 +1,27 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type { Playlist, Track } from '../types';
-import { addTrackToPlaylist, createPlaylist, createTrack, getPlaylists, getPlaylistTracks, movePlaylistTrack, removeTrackFromPlaylist } from '../services/tauriApi';
+import { createPlaylist, getPlaylists, getPlaylistTracks, movePlaylistTrack, removeTrackFromPlaylist } from '../services/tauriApi';
 import { TrackOrderList } from './TrackOrderList';
 import './LocalPlaylists.css';
 
-export function LocalPlaylists({ tracks, onPlay, onClose }: { tracks: Track[]; onPlay: (tracks: Track[], first: Track) => void; onClose: () => void }) {
+export function LocalPlaylists({ addition, onPlay, onClose }: {
+  addition?: { title: string; onAdd: (playlistId: string) => Promise<void> };
+  onPlay: (tracks: Track[], first: Track) => void;
+  onClose: () => void;
+}) {
+  const panel = useRef<HTMLElement>(null);
+  const choosing = Boolean(addition);
   const [playlists, setPlaylists] = useState<Playlist[]>([]);
   const [playlistId, setPlaylistId] = useState('');
   const [savedTracks, setSavedTracks] = useState<Track[]>([]);
-  const [trackId, setTrackId] = useState('');
   const [name, setName] = useState('');
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(false);
   const [tracksLoaded, setTracksLoaded] = useState(false);
+
+  useEffect(() => {
+    panel.current?.focus();
+  }, [choosing, addition?.title]);
 
   useEffect(() => {
     let active = true;
@@ -28,7 +37,7 @@ export function LocalPlaylists({ tracks, onPlay, onClose }: { tracks: Track[]; o
   useEffect(() => {
     let active = true;
     setTracksLoaded(false);
-    if (selectedPlaylist) {
+    if (selectedPlaylist && !choosing) {
       getPlaylistTracks(selectedPlaylist).then(items => {
         if (active) {
           setSavedTracks(items);
@@ -39,10 +48,7 @@ export function LocalPlaylists({ tracks, onPlay, onClose }: { tracks: Track[]; o
       });
     }
     return () => { active = false; };
-  }, [selectedPlaylist]);
-
-  const candidates = Array.from(new Map(tracks.map(track => [track.id, track])).values());
-  const selectedTrack = candidates.find(track => track.id === trackId) ?? candidates[0];
+  }, [selectedPlaylist, choosing]);
 
   async function save(action: () => Promise<void>) {
     setBusy(true);
@@ -57,12 +63,14 @@ export function LocalPlaylists({ tracks, onPlay, onClose }: { tracks: Track[]; o
   }
 
   return (
-    <section id="local-playlists" className="vw-local-playlists" aria-label="내 플레이리스트"
+    <section ref={panel} tabIndex={-1} id="local-playlists" className="vw-local-playlists"
+      aria-label={choosing ? '플레이리스트에 추가' : '내 플레이리스트'}
       onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); onClose(); } }}>
       <header className="vw-local-playlists__row vw-local-playlists__heading">
-        <h2>내 플레이리스트</h2>
+        <h2>{choosing ? '플레이리스트에 추가' : '내 플레이리스트'}</h2>
         <button type="button" className="vw-card-action" aria-label="닫기" onClick={onClose}>×</button>
       </header>
+      {addition && <p className="vw-local-playlists__selection">{addition.title}</p>}
       <form onSubmit={event => {
         event.preventDefault();
         if (!name.trim() || busy) return;
@@ -86,29 +94,18 @@ export function LocalPlaylists({ tracks, onPlay, onClose }: { tracks: Track[]; o
               onChange={event => { setTracksLoaded(false); setPlaylistId(event.target.value); }}>
               {playlists.map(list => <option key={list.id} value={list.id}>{list.name}</option>)}
             </select>
-            <button type="button" className="vw-search-bar__submit" disabled={!tracksLoaded || !savedTracks.length || busy}
-              onClick={() => onPlay(savedTracks, savedTracks[0])}>목록 재생</button>
+            {addition ? (
+              <button type="button" className="vw-search-bar__submit" disabled={busy}
+                onClick={() => void save(() => addition.onAdd(selectedPlaylist))}>
+                {busy ? '추가 중…' : '추가'}
+              </button>
+            ) : (
+              <button type="button" className="vw-search-bar__submit" disabled={!tracksLoaded || !savedTracks.length || busy}
+                onClick={() => onPlay(savedTracks, savedTracks[0])}>목록 재생</button>
+            )}
           </div>
 
-          {selectedTrack && (
-            <form onSubmit={event => {
-              event.preventDefault();
-              if (busy || !tracksLoaded) return;
-              void save(async () => {
-                const stored = await createTrack(selectedTrack);
-                if (!stored || !await addTrackToPlaylist(selectedPlaylist, stored.id)) throw new Error();
-                setSavedTracks(await getPlaylistTracks(selectedPlaylist));
-              });
-            }}>
-              <select className="vw-search-bar__filter" aria-label="추가할 곡" value={selectedTrack.id}
-                disabled={busy} onChange={event => setTrackId(event.target.value)}>
-                {candidates.map(track => <option key={track.id} value={track.id}>{track.title} · {track.artist}</option>)}
-              </select>
-              <button type="submit" className="vw-search-bar__submit" disabled={!tracksLoaded || busy}>곡 추가</button>
-            </form>
-          )}
-
-          {tracksLoaded && (savedTracks.length ? (
+          {!choosing && tracksLoaded && (savedTracks.length ? (
             <TrackOrderList tracks={savedTracks} busy={busy} removeLabel="플레이리스트에서 제거"
               onChoose={track => onPlay(savedTracks, track)}
               onMove={(source, target) => void save(async () => {
