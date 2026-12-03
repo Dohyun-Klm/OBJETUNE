@@ -6,13 +6,14 @@ import type { SoundCloudCollection } from '../services/soundCloudLibrary';
 type CatalogItem = YouTubeCatalogItem | SoundCloudCollection;
 export type CatalogCollection = Exclude<CatalogItem, { kind: 'artist' }>;
 
-export function SearchCatalog({ items, busyAlbum, onOpen, onAlbum, onArtist, onAddToPlaylist }: {
+export function SearchCatalog({ items, busyAlbum, onOpen, onAlbum, onArtist, onAddToPlaylist, onRemoveRegistration }: {
   items: CatalogItem[];
   busyAlbum: string | null;
   onOpen: (item: CatalogCollection, trigger: HTMLButtonElement) => void;
   onAlbum: (item: CatalogCollection, play: boolean) => void;
   onArtist: (item: YouTubeCatalogItem) => void;
   onAddToPlaylist: (item: CatalogCollection, trigger: HTMLButtonElement) => void;
+  onRemoveRegistration?: (item: SoundCloudCollection) => void;
 }) {
   const sections = [
     { id: 'artist', label: '아티스트', results: items.filter(item => item.kind === 'artist') },
@@ -64,6 +65,10 @@ export function SearchCatalog({ items, busyAlbum, onOpen, onAlbum, onArtist, onA
                           onClick={event => onAddToPlaylist(item, event.currentTarget)}>
                           <MusicCardIcon name="playlistAdd" size={17} />
                         </button>
+                        {onRemoveRegistration && 'tracks' in item && (
+                          <button type="button" className="vw-card-action" title="SoundCloud 목록에서 제거"
+                            aria-label={item.title + ' SoundCloud 목록에서 제거'} onClick={() => onRemoveRegistration(item)}>×</button>
+                        )}
                       </div>
                     </>
                   )}

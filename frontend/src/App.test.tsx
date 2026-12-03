@@ -620,7 +620,10 @@ describe('App', () => {
     press(' ');
     expect(pause).toHaveBeenCalledTimes(1);
     press(' ');
-    expect(play).toHaveBeenCalledTimes(1);
+    expect(play).toHaveBeenCalledTimes(2);
+    await screen.findByRole('button', { name: '일시정지' });
+    fireEvent.keyDown(document.body, { key: ' ', repeat: true });
+    expect(pause).toHaveBeenCalledTimes(1);
 
     fireEvent.click(screen.getByRole('button', { name: 'LP' }));
     await screen.findByRole('region', { name: 'Turntable' });
@@ -639,6 +642,78 @@ describe('App', () => {
     await checkSeek('ArrowLeft', 0);
     press('ArrowDown');
     expect(volume).toHaveBeenLastCalledWith(90);
+  });
+
+  it('returns from a collection to the initial Library screen when the logo is clicked', async () => {
+    const album = { id: 'MPREb_homeAlbum', kind: 'album' as const, title: 'A collection', thumbnail: null };
+    const searchTracks = jest.spyOn(tauriApi, 'searchYouTubeTracks')
+      .mockResolvedValueOnce({ tracks: [mockTracks[0]], catalog: [album], continuation: 'page-2' });
+    jest.spyOn(tauriApi, 'getYouTubeCollectionTracks').mockResolvedValue([mockTracks[0]]);
+    jest.spyOn(tauriApi, 'getPlaylists').mockResolvedValue(mockPlaylists);
+
+    await act(async () => { render(<App />); });
+    const logo = screen.getByRole('button', { name: 'OBJETUNE 홈' });
+    const search = screen.getByLabelText('Search music');
+    const mode = screen.getByRole('combobox', { name: 'YouTube 검색 범위' });
+    expect(mode).toHaveValue('music');
+    expect(screen.getByRole('heading', { name: 'Library' })).toBeVisible();
+    expect(screen.getByText('No music found')).toBeVisible();
+    fireEvent.change(mode, { target: { value: 'all' } });
+    fireEvent.change(search, { target: { value: 'album' } });
+    fireEvent.submit(search.closest('form')!);
+    fireEvent.click(await screen.findByRole('button', { name: 'A collection 수록곡 보기' }));
+    expect(await screen.findByRole('region', { name: '수록곡' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: '내 플레이리스트' }));
+    expect(await screen.findByRole('region', { name: '내 플레이리스트' })).toBeVisible();
+
+    fireEvent.click(logo);
+    expect(search).toHaveValue('');
+    expect(mode).toHaveValue('music');
+    expect(screen.getByText('No music found')).toBeVisible();
+    expect(screen.queryByRole('region', { name: '수록곡' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: '내 플레이리스트' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '더 보기' })).not.toBeInTheDocument();
+    expect(searchTracks).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('switch', { name: 'SoundCloud 모드' }));
+    fireEvent.change(screen.getByLabelText('SoundCloud track URL'), { target: { value: 'track' } });
+    fireEvent.click(logo);
+    expect(screen.getByRole('switch', { name: 'SoundCloud 모드' })).not.toBeChecked();
+    expect(screen.getByLabelText('Search music')).toHaveValue('');
+  });
+
+  it('removes registered SoundCloud tracks and collections only from the SoundCloud screen', async () => {
+    const track = { ...mockTracks[0], id: 'soundcloud-registered', title: 'Registered SoundCloud track', platform: 'soundcloud' as const };
+    const collection = {
+      id: 'https://soundcloud.com/test/sets/collection', kind: 'album' as const, title: 'Registered SoundCloud collection',
+      thumbnail: null, tracks: [track],
+    };
+    jest.spyOn(tauriApi, 'getAllTracks').mockResolvedValue([track]);
+    jest.spyOn(tauriApi, 'getSoundCloudCollections').mockResolvedValue([collection]);
+    jest.spyOn(tauriApi, 'searchYouTubeTracks').mockResolvedValue({
+      tracks: [mockTracks[0]], continuation: null,
+      catalog: [{ id: 'MPREb_testAlbum', kind: 'album', title: 'YouTube album', thumbnail: null }],
+    });
+    const remove = jest.spyOn(tauriApi, 'removeSoundCloudRegistration').mockRejectedValueOnce(new Error()).mockResolvedValue();
+    const play = jest.spyOn(playerManager, 'play');
+    await act(async () => { render(<App />); });
+    const query = screen.getByLabelText('Search music');
+    fireEvent.change(query, { target: { value: 'album' } });
+    fireEvent.submit(query.closest('form')!);
+    expect(await screen.findByRole('button', { name: 'YouTube album 수록곡 보기' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: /SoundCloud 목록에서 제거/ })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('switch', { name: 'SoundCloud 모드' }));
+    const trackRemove = await screen.findByRole('button', { name: track.title + ' SoundCloud 목록에서 제거' });
+    fireEvent.click(trackRemove);
+    expect(await screen.findByText('SoundCloud 목록에서 항목을 제거하지 못했습니다.')).toBeVisible();
+    expect(trackRemove).toBeVisible();
+    fireEvent.click(trackRemove);
+    await waitFor(() => expect(trackRemove).not.toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: collection.title + ' SoundCloud 목록에서 제거' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: collection.title + ' 수록곡 보기' })).not.toBeInTheDocument());
+    expect(remove.mock.calls).toEqual([[track.id, false], [track.id, false], [collection.id, true]]);
+    expect(play).not.toHaveBeenCalled();
   });
 
   it('preserves the playing track and controls through LP fullscreen and mode changes', async () => {

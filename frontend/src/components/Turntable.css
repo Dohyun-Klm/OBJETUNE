@@ -31,6 +31,16 @@
   border: 0;
 }
 
+.vw-turntable-toolbar__home {
+  display: inline-flex;
+  flex: 0 0 auto;
+  padding: 0;
+  border: 0;
+  border-radius: var(--vw-control-radius);
+  background: none;
+  cursor: pointer;
+}
+
 .vw-turntable-toolbar__brand {
   width: auto;
   height: 3.1875rem;

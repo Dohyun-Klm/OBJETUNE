@@ -34,6 +34,7 @@ import {
   addTracksToPlaylist,
   getSoundCloudCollections,
   saveSoundCloudCollection,
+  removeSoundCloudRegistration,
   getAllTracks,
   checkTauri,
   getCurrentMode,
@@ -113,6 +114,7 @@ function App() {
   const [openCollection, setOpenCollection] = useState<CatalogCollection | null>(null);
   const collectionTrigger = useRef('');
   const playlistsToggle = useRef<HTMLButtonElement>(null);
+  const libraryContent = useRef<HTMLElement>(null);
   const addition = typeof playlistPanel === 'object' ? playlistPanel : null;
   const additionTitle = addition && ('source' in addition ? addition.source.title : addition.tracks.length + '곡 복사');
 
@@ -375,6 +377,30 @@ function App() {
     setError(null);
   };
 
+  const goHome = () => {
+    setPlatformFilter('youtube');
+    setYouTubeMode('music');
+    setSearchQuery('');
+    setOpenCollection(null);
+    setOpenPlaylist(null);
+    setPlaylistPanel(null);
+    setQueuePanelOpen(false);
+    clearYouTubeResults();
+    if (libraryContent.current) libraryContent.current.scrollTop = 0;
+  };
+
+  const removeSoundCloudItem = async (item: Track | SoundCloudCollection) => {
+    try {
+      const collection = 'tracks' in item;
+      await removeSoundCloudRegistration(item.id, collection);
+      if (collection) setSoundCloudCollections(items => items.filter(entry => entry.id !== item.id));
+      else setLocalTracks(items => items.filter(entry => entry.id !== item.id));
+      setAlbumStatus(item.title + '을(를) SoundCloud 목록에서 제거했습니다.');
+    } catch {
+      setAlbumStatus('SoundCloud 목록에서 항목을 제거하지 못했습니다.');
+    }
+  };
+
   const handleSoundCloudUrlSubmit = async (url: string) => {
     setOpenPlaylist(null);
     setOpenCollection(null);
@@ -451,7 +477,7 @@ function App() {
         case ' ':
           if (!turntableTrack.id) return;
           event.preventDefault();
-          if (nowPlaying.isPlaying && !event.repeat) void handlePlayPause();
+          if (!event.repeat) void handlePlayPause();
           break;
         case 'ArrowLeft':
         case 'ArrowRight': {
@@ -473,7 +499,7 @@ function App() {
     };
     window.addEventListener('keydown', handlePlaybackKey);
     return () => window.removeEventListener('keydown', handlePlaybackKey);
-  }, [duration, handlePlayPause, handleSeek, handleVolumeChange, nowPlaying.isPlaying, position, turntableTrack.id, volume]);
+  }, [duration, handlePlayPause, handleSeek, handleVolumeChange, position, turntableTrack.id, volume]);
 
   const currentQueueIndex = queue.findIndex(track => track.id === nowPlaying.track.id);
   const upcoming = queue.slice(currentQueueIndex + 1);
@@ -693,7 +719,9 @@ function App() {
         <header hidden={lpFullscreen} className={isTurntableMode ? "vw-turntable-toolbar vw-turntable-toolbar--lp" : "vw-turntable-toolbar"}>
           {!isTurntableMode && (
             <>
-              <img className="vw-turntable-toolbar__brand" src={objetuneLogo} alt="OBJETUNE" width={1666} height={376} />
+              <button type="button" className="vw-turntable-toolbar__home" aria-label="OBJETUNE 홈" onClick={goHome}>
+                <img className="vw-turntable-toolbar__brand" src={objetuneLogo} alt="" width={1666} height={376} />
+              </button>
               <SearchBar
                 value={searchQuery}
                 onSearch={(query) => {
@@ -772,7 +800,7 @@ function App() {
             {!isTurntableMode && (
               <>
                 {/* 컨텐츠 영역 */}
-                <main className="vw-content" role="main">
+                <main ref={libraryContent} className="vw-content">
                   {/* 오류 상태 */}
                   {error && (
                     <div className="vw-error" role="alert">
@@ -812,6 +840,7 @@ function App() {
                       )}
 
                       <SearchCatalog items={visibleCatalog} busyAlbum={addingAlbum} onOpen={showCollection} onAlbum={handleAlbum} onAddToPlaylist={openPlaylistPicker}
+                        onRemoveRegistration={platformFilter === 'soundcloud' ? removeSoundCloudItem : undefined}
                         onArtist={artist => {
                           setSearchQuery(artist.title);
                           void handleYouTubeSearch(artist.title);
@@ -828,6 +857,7 @@ function App() {
                                 onPlay={track => void handlePlay(track, [track])}
                                 onAddToQueue={handleAddToQueue}
                                 onAddToPlaylist={openPlaylistPicker}
+                                onRemoveRegistration={platformFilter === 'soundcloud' ? removeSoundCloudItem : undefined}
                               />
                             ))}
                           </div>

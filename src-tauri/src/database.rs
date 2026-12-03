@@ -353,7 +353,7 @@ mod tests {
             };
             crate::create_track(sc_track("direct", None), None).await.unwrap();
             crate::create_track(sc_track("album-track", Some("An album")), None).await.unwrap();
-            crate::create_track(sc_track("registered", None), Some(true)).await.unwrap();
+            let registered_track = crate::create_track(sc_track("registered", None), Some(true)).await.unwrap();
             crate::create_track(sc_track("registered", Some("Later album metadata")), None).await.unwrap();
             {
                 let guard = DB_CONNECTION.lock().unwrap();
@@ -362,7 +362,7 @@ mod tests {
             DB_CONNECTION.lock().unwrap().take();
             init_database(&db_path.to_string_lossy()).unwrap();
             let actual = crate::get_soundcloud_collections(vec![album]).unwrap();
-            assert_eq!(actual, vec![refreshed]);
+            assert_eq!(actual, vec![refreshed.clone()]);
             assert_eq!(crate::get_all_tracks(None).await.unwrap().len(), 5);
             let registered = crate::get_all_tracks(Some(true)).await.unwrap();
             assert_eq!(registered.len(), 2);
@@ -410,6 +410,16 @@ mod tests {
             assert!(crate::get_playlists().await.unwrap().iter().any(|list| list.id == saved.id && list.name == "Renamed queue"));
             let restored = crate::get_playlist_tracks(saved.id.clone()).await.unwrap();
             assert_eq!(restored.into_iter().map(|track| track.id).collect::<Vec<_>>(), ids);
+
+            crate::add_track_to_playlist(list.id.clone(), registered_track.id.clone()).await.unwrap();
+            crate::remove_soundcloud_registration(registered_track.id.clone(), false).unwrap();
+            crate::remove_soundcloud_registration(refreshed["id"].as_str().unwrap().to_owned(), true).unwrap();
+            DB_CONNECTION.lock().unwrap().take();
+            init_database(&db_path.to_string_lossy()).unwrap();
+            assert_eq!(crate::get_all_tracks(Some(true)).await.unwrap()[0].platform_id, "direct");
+            assert_eq!(crate::get_all_tracks(Some(true)).await.unwrap().len(), 1);
+            assert!(crate::get_soundcloud_collections(vec![]).unwrap().is_empty());
+            assert!(crate::get_playlist_tracks(list.id.clone()).await.unwrap().iter().any(|track| track.id == registered_track.id));
 
             assert!(crate::delete_playlist(saved.id).await.unwrap());
             assert!(crate::delete_playlist(list.id.clone()).await.unwrap());

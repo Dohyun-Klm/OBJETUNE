@@ -8,6 +8,7 @@ interface MusicCardProps {
   onFavoriteToggle?: (track: Track) => void;
   onAddToPlaylist?: (track: Track, trigger: HTMLButtonElement) => void;
   onAddToQueue?: (track: Track) => void;
+  onRemoveRegistration?: (track: Track) => void;
   className?: string;
 }
 
@@ -90,6 +91,7 @@ export const MusicCard: React.FC<MusicCardProps> = ({
   onFavoriteToggle,
   onAddToQueue,
   onAddToPlaylist,
+  onRemoveRegistration,
   className = '',
 }) => {
   const handleFavorite = (e: React.MouseEvent) => {
@@ -113,6 +115,10 @@ export const MusicCard: React.FC<MusicCardProps> = ({
         <p className="vw-music-card__album">{track.album}</p>
         <div className="vw-music-card__actions">
           <TrackActions track={track} onPlay={onPlay} onAddToQueue={onAddToQueue} onAddToPlaylist={onAddToPlaylist} />
+          {onRemoveRegistration && (
+            <button type="button" className="vw-card-action" title="SoundCloud 목록에서 제거"
+              aria-label={track.title + ' SoundCloud 목록에서 제거'} onClick={() => onRemoveRegistration(track)}>×</button>
+          )}
           {onFavoriteToggle && (
             <button
               className="vw-card-action vw-music-card__favorite-btn"

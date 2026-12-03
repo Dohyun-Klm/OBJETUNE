@@ -1181,6 +1181,19 @@ fn save_soundcloud_collection(collection: serde_json::Value) -> Result<(), Error
 }
 
 #[tauri::command]
+fn remove_soundcloud_registration(id: String, collection: bool) -> Result<(), ErrorResponse> {
+    let guard = DB_CONNECTION.lock()?;
+    let conn = guard.as_ref().ok_or_else(|| ErrorResponse { message: "Database not initialized".into() })?;
+    let query = if collection {
+        "DELETE FROM soundcloud_collections WHERE id = ?1"
+    } else {
+        "DELETE FROM registered_soundcloud_tracks WHERE track_id = ?1"
+    };
+    conn.execute(query, [id])?;
+    Ok(())
+}
+
+#[tauri::command]
 fn init_db(app: tauri::AppHandle) -> Result<String, ErrorResponse> {
     let directory = app.path().app_data_dir().map_err(|error| ErrorResponse {
         message: error.to_string(),
@@ -1766,6 +1779,7 @@ pub fn run() {
             get_youtube_collection_tracks,
             get_soundcloud_collections,
             save_soundcloud_collection,
+            remove_soundcloud_registration,
             get_app_info,
             get_current_mode,
             set_mode,

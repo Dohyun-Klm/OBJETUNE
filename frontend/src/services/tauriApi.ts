@@ -193,6 +193,10 @@ export async function saveSoundCloudCollection(collection: SoundCloudCollection)
   await invoke('save_soundcloud_collection', { collection });
 }
 
+export async function removeSoundCloudRegistration(id: string, collection: boolean) {
+  await invoke('remove_soundcloud_registration', { id, collection });
+}
+
 // Playlist API
 export async function createPlaylist(name: string, tracks?: Track[]): Promise<string> {
   const playlist = await invoke<PlaylistResponse>('create_playlist', { req: { name }, tracks: tracks?.map(toTrackRequest) });
