@@ -311,6 +311,34 @@
   background: var(--vw-bg-card);
 }
 
+.vw-catalog__item--album {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.vw-catalog__open {
+  display: grid;
+  grid-template-columns: 3.25rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0.25rem;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.vw-catalog__open:hover .vw-catalog__title {
+  text-decoration: underline;
+}
+
+.vw-catalog__title {
+  font-weight: 700;
+}
+
 .vw-catalog__art {
   width: 100%;
   aspect-ratio: 1;
@@ -330,7 +358,8 @@
   object-fit: cover;
 }
 
-.vw-catalog__item h3 {
+.vw-catalog__item h3,
+.vw-catalog__title {
   margin: 0;
   overflow: hidden;
   text-overflow: ellipsis;

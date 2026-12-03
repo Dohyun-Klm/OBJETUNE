@@ -8,12 +8,12 @@ use reqwest::{Client, Request, Response, StatusCode, redirect};
 use serde_json::{Value, json};
 use tokio::sync::OnceCell;
 
-use crate::catalog::{CatalogItem, parse_album_page, parse_catalog, valid_album_id};
+use crate::catalog::{CatalogItem, album_artist, parse_catalog, parse_collection_page, valid_album_id, valid_playlist_id};
 use crate::{SearchMode, SearchPage, SearchTrack, UnknownSearchResponse, parse_response};
 
 use crate::web::{WebSearchPage, parse_web_search};
 
-const ALBUM_URL: &str = "https://music.youtube.com/youtubei/v1/browse?prettyPrint=false";
+const BROWSE_URL: &str = "https://music.youtube.com/youtubei/v1/browse?prettyPrint=false";
 const WEB_SEARCH_URL: &str = "https://www.youtube.com/youtubei/v1/search?prettyPrint=false";
 const WEB_VERSION: &str = "2.20260623.01.00";
 const BOOTSTRAP_URL: &str = "https://music.youtube.com/sw.js_data";
@@ -166,8 +166,9 @@ impl SearchClient {
         Ok(parse_catalog(&body))
     }
 
-    pub async fn album_tracks(&self, album_id: &str) -> Result<Vec<SearchTrack>, SearchError> {
-        if !valid_album_id(album_id) {
+    pub async fn collection_tracks(&self, collection_id: &str) -> Result<Vec<SearchTrack>, SearchError> {
+        let is_album = valid_album_id(collection_id);
+        if !is_album && !valid_playlist_id(collection_id) {
             return Err(SearchError::InvalidQuery);
         }
         let mut tracks = Vec::new();
@@ -180,10 +181,10 @@ impl SearchClient {
             if let Some(token) = &cursor {
                 body["continuation"] = json!(token);
             } else {
-                body["browseId"] = json!(album_id);
+                body["browseId"] = json!(collection_id);
             }
             let response = self
-                .music_request(ALBUM_URL, body)
+                .music_request(BROWSE_URL, body)
                 .send()
                 .await
                 .map_err(SearchError::Transport)?;
@@ -191,10 +192,10 @@ impl SearchClient {
                 .json()
                 .await
                 .map_err(SearchError::Transport)?;
-            if cursor.is_none() {
-                artist = crate::catalog::album_artist(&value);
+            if is_album && cursor.is_none() {
+                artist = album_artist(&value);
             }
-            let page = parse_album_page(&value).map_err(SearchError::Response)?;
+            let page = parse_collection_page(&value).map_err(SearchError::Response)?;
             tracks.extend(
                 page.tracks
                     .into_iter()

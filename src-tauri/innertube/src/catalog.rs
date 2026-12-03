@@ -9,6 +9,7 @@ use crate::{SearchPage, UnknownSearchResponse, continuation, linked_artist, pars
 #[serde(rename_all = "lowercase")]
 pub enum CatalogKind {
     Album,
+    Playlist,
     Artist,
 }
 
@@ -102,6 +103,7 @@ fn entity(title: &str, endpoint: &Value, image: Option<&Value>) -> Option<Catalo
         .as_str()?
     {
         "MUSIC_PAGE_TYPE_ALBUM" if valid_album_id(id) => CatalogKind::Album,
+        "MUSIC_PAGE_TYPE_PLAYLIST" if valid_playlist_id(id) => CatalogKind::Playlist,
         "MUSIC_PAGE_TYPE_ARTIST" if id.starts_with("UC") && safe_browse_id(id) => {
             CatalogKind::Artist
         }
@@ -121,6 +123,10 @@ fn entity(title: &str, endpoint: &Value, image: Option<&Value>) -> Option<Catalo
 
 pub(crate) fn valid_album_id(id: &str) -> bool {
     id.starts_with("MPREb_") && safe_browse_id(id)
+}
+
+pub(crate) fn valid_playlist_id(id: &str) -> bool {
+    id.starts_with("VL") && safe_browse_id(id)
 }
 
 fn safe_browse_id(id: &str) -> bool {
@@ -147,7 +153,7 @@ pub(crate) fn album_artist(value: &Value) -> Option<String> {
         .find_map(|runs| linked_artist(runs))
 }
 
-pub(crate) fn parse_album_page(value: &Value) -> Result<SearchPage, UnknownSearchResponse> {
+pub(crate) fn parse_collection_page(value: &Value) -> Result<SearchPage, UnknownSearchResponse> {
     let mut page = SearchPage {
         tracks: Vec::new(),
         continuation: None,
@@ -162,7 +168,7 @@ pub(crate) fn parse_album_page(value: &Value) -> Result<SearchPage, UnknownSearc
             for section in sections {
                 for key in ["musicShelfRenderer", "musicPlaylistShelfRenderer"] {
                     if let Some(shelf) = section.get(key) {
-                        saw_tracks |= append_album_rows(&mut page, shelf, &shelf["contents"]);
+                        saw_tracks |= append_collection_rows(&mut page, shelf, &shelf["contents"]);
                     }
                 }
             }
@@ -170,7 +176,7 @@ pub(crate) fn parse_album_page(value: &Value) -> Result<SearchPage, UnknownSearc
     }
     for key in ["musicShelfContinuation", "musicPlaylistShelfContinuation"] {
         if let Some(shelf) = value["continuationContents"].get(key) {
-            saw_tracks |= append_album_rows(&mut page, shelf, &shelf["contents"]);
+            saw_tracks |= append_collection_rows(&mut page, shelf, &shelf["contents"]);
         }
     }
     for action in ["onResponseReceivedActions", "onResponseReceivedCommands"]
@@ -179,7 +185,7 @@ pub(crate) fn parse_album_page(value: &Value) -> Result<SearchPage, UnknownSearc
         .flatten()
     {
         if let Some(rows) = action.pointer("/appendContinuationItemsAction/continuationItems") {
-            saw_tracks |= append_album_rows(&mut page, &Value::Null, rows);
+            saw_tracks |= append_collection_rows(&mut page, &Value::Null, rows);
         }
     }
     if !saw_tracks {
@@ -188,7 +194,7 @@ pub(crate) fn parse_album_page(value: &Value) -> Result<SearchPage, UnknownSearc
     Ok(page)
 }
 
-fn append_album_rows(page: &mut SearchPage, shelf: &Value, rows: &Value) -> bool {
+fn append_collection_rows(page: &mut SearchPage, shelf: &Value, rows: &Value) -> bool {
     let Some(rows) = rows.as_array() else {
         return false;
     };
@@ -222,10 +228,20 @@ mod tests {
                 }}
             }]}}}]
         }});
+        let playlist = json!({"musicTwoRowItemRenderer":{
+            "title":{"runs":[{"text":"Playlist"}]},
+            "navigationEndpoint":{"browseEndpoint":{
+                "browseId":"VLPL_testPlaylist",
+                "browseEndpointContextSupportedConfigs":{"browseEndpointContextMusicConfig":{"pageType":"MUSIC_PAGE_TYPE_PLAYLIST"}}
+            }}
+        }});
         let result = parse_catalog(
-            &json!({"contents": {"itemSectionRenderer": {"contents": [artist, album.clone(), album]}}}),
+            &json!({"contents": {"itemSectionRenderer": {"contents": [artist, album.clone(), album, playlist]}}}),
         );
-        assert_eq!(result.len(), 2);
+        assert_eq!(result.len(), 3);
+        assert!(matches!(result[2].kind, CatalogKind::Playlist));
+        assert!(!valid_playlist_id("VLPL_bad?path"));
+        assert!(!valid_playlist_id("MPREb_testAlbum"));
         assert_eq!(result[0].title, "Artist");
         assert_eq!(result[1].title, "Album");
     }
@@ -262,7 +278,7 @@ mod tests {
                 "flexColumns":[{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":title}]}}}]
             }})
         };
-        let result = parse_album_page(&json!({"contents":{"twoColumnBrowseResultsRenderer":{"secondaryContents":{"sectionListRenderer":{"contents":[
+        let result = parse_collection_page(&json!({"contents":{"twoColumnBrowseResultsRenderer":{"secondaryContents":{"sectionListRenderer":{"contents":[
             {"musicShelfRenderer":{"contents":[row("TestSong_02","First"),row("TestSong_01","Second")]}},
             {"musicCarouselShelfRenderer":{"contents":[row("TestSong_03","Recommendation")]}}
         ]}}}}})).unwrap();
@@ -274,6 +290,23 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["First", "Second"]
         );
+    }
+
+    #[test]
+    fn playlist_reads_tracks_and_continuation_in_shelf_order() {
+        let row = |id, title| json!({"musicResponsiveListItemRenderer":{
+            "playlistItemData":{"videoId":id},
+            "flexColumns":[{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":title}]}}}]
+        }});
+        let page = parse_collection_page(&json!({"contents":{"sectionListRenderer":{"contents":[
+            {"musicPlaylistShelfRenderer":{
+                "contents":[row("TestSong_02","First"),row("TestSong_01","Second")],
+                "continuations":[{"nextContinuationData":{"continuation":"playlist-next"}}]
+            }},
+            {"musicCarouselShelfRenderer":{"contents":[row("TestSong_03","Recommendation")]}}
+        ]}}})).unwrap();
+        assert_eq!(page.tracks.iter().map(|track| track.title.as_str()).collect::<Vec<_>>(), ["First", "Second"]);
+        assert_eq!(page.continuation.as_deref(), Some("playlist-next"));
     }
 
     #[tokio::test]
@@ -300,7 +333,7 @@ mod tests {
                     .find(|item| matches!(item.kind, CatalogKind::Album))
             })
             .expect("no album result");
-        let tracks = client.album_tracks(&album.id).await.unwrap();
+        let tracks = client.collection_tracks(&album.id).await.unwrap();
         assert!(artists > 0);
         assert!(tracks.len() > 1);
         println!(

@@ -1028,9 +1028,8 @@ type YouTubeTrackResponse = {
 export type YouTubeCatalogItem = {
   id: string;
   title: string;
-  kind: 'album' | 'artist';
   thumbnail: string | null;
-};
+} & ({ kind: 'album' | 'playlist' } | { kind: 'artist' });
 
 type WebSearchPage = {
   tracks: YouTubeTrackResponse[];
@@ -1088,12 +1087,13 @@ export async function searchYouTubeTracks(
   }
 }
 
-export async function getYouTubeAlbumTracks(album: YouTubeCatalogItem): Promise<Track[]> {
+export async function getYouTubeCollectionTracks(collection: Exclude<YouTubeCatalogItem, { kind: 'artist' }>): Promise<Track[]> {
   try {
-    const rows = await invoke<YouTubeTrackResponse[]>('get_youtube_album_tracks', { albumId: album.id });
+    const rows = await invoke<YouTubeTrackResponse[]>('get_youtube_collection_tracks', { collectionId: collection.id });
+    const album = collection.kind === 'album' ? collection : undefined;
     return rows.map(track => mapYouTubeTrack(track, album));
   } catch (error) {
-    throw new Error(typeof error === 'string' ? error : '앨범 수록곡을 불러오지 못했습니다.');
+    throw new Error(typeof error === 'string' ? error : '수록곡을 불러오지 못했습니다.');
   }
 }
 

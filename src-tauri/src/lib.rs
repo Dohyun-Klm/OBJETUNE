@@ -1227,13 +1227,13 @@ async fn search_youtube(
 }
 
 #[tauri::command]
-async fn get_youtube_album_tracks(
+async fn get_youtube_collection_tracks(
     client: tauri::State<'_, objetune_innertube::SearchClient>,
-    album_id: String,
+    collection_id: String,
 ) -> Result<Vec<objetune_innertube::SearchTrack>, String> {
-    client.album_tracks(&album_id).await.map_err(|error| {
+    client.collection_tracks(&collection_id).await.map_err(|error| {
         if matches!(&error, objetune_innertube::SearchError::Response(_)) {
-            "앨범 수록곡 목록을 불러오지 못했습니다.".to_owned()
+            "수록곡 목록을 불러오지 못했습니다.".to_owned()
         } else {
             youtube_search_error(error)
         }
@@ -1243,7 +1243,7 @@ async fn get_youtube_album_tracks(
 fn youtube_search_error(error: objetune_innertube::SearchError) -> String {
     use objetune_innertube::SearchError;
     match error {
-        SearchError::InvalidQuery => "검색어 또는 앨범 정보가 올바르지 않습니다.".to_owned(),
+        SearchError::InvalidQuery => "검색어 또는 목록 정보가 올바르지 않습니다.".to_owned(),
         SearchError::InvalidContinuation => "다음 페이지 정보가 만료되었습니다.".to_owned(),
         SearchError::Http { status, .. } if status.as_u16() == 429 => {
             "검색 요청이 제한되었습니다. 잠시 후 다시 시도해 주세요.".to_owned()
@@ -1763,7 +1763,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             init_db,
             search_youtube,
-            get_youtube_album_tracks,
+            get_youtube_collection_tracks,
             get_soundcloud_collections,
             save_soundcloud_collection,
             get_app_info,

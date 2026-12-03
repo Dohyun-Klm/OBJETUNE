@@ -355,7 +355,7 @@ describe('App', () => {
         { id: 'artist-1', kind: 'artist', title: 'Example artist', thumbnail: null },
       ],
     });
-    const album = jest.spyOn(tauriApi, 'getYouTubeAlbumTracks').mockResolvedValue([first, second]);
+    const album = jest.spyOn(tauriApi, 'getYouTubeCollectionTracks').mockResolvedValue([first, second]);
     const load = jest.spyOn(playerManager, 'load').mockImplementation(async track => track);
     const play = jest.spyOn(playerManager, 'play').mockResolvedValue();
     try {
@@ -429,9 +429,9 @@ describe('App', () => {
       expect(await screen.findByRole('heading', { name: track.title })).toBeInTheDocument();
       expect(inspect).toHaveBeenCalledWith(trackUrl);
       submit(setUrl);
-      expect(await screen.findByRole('heading', { name: 'RM - mono.' })).toBeInTheDocument();
+      expect(await screen.findByRole('button', { name: 'RM - mono. 수록곡 보기' })).toBeInTheDocument();
       fireEvent.change(input, { target: { value: 'Tokyo' } });
-      expect(screen.getByRole('heading', { name: 'RM - mono.' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'RM - mono. 수록곡 보기' })).toBeInTheDocument();
       expect(screen.queryByRole('heading', { name: track.title })).not.toBeInTheDocument();
       expect(inspect).toHaveBeenCalledTimes(2);
       expect(load).not.toHaveBeenCalled();
@@ -454,13 +454,55 @@ describe('App', () => {
     }
   });
 
+  it('opens YouTube albums, YouTube playlists and stored SoundCloud collections without playing them', async () => {
+    const first = { ...mockTracks[0], title: 'First release track' };
+    const second = { ...mockTracks[1], title: 'Second release track' };
+    const album = { id: 'MPREb_testAlbum', kind: 'album' as const, title: 'Test album', thumbnail: null };
+    const playlist = { id: 'VLPL_testPlay', kind: 'playlist' as const, title: 'Test playlist', thumbnail: null };
+    const soundCloud = {
+      id: 'https://soundcloud.com/test/sets/night', kind: 'album' as const, title: 'Night listening',
+      thumbnail: null, tracks: [{ ...first, id: 'soundcloud-sample', title: 'SoundCloud track', platform: 'soundcloud' as const }],
+    };
+    jest.spyOn(tauriApi, 'getSoundCloudCollections').mockResolvedValue([soundCloud]);
+    jest.spyOn(tauriApi, 'searchYouTubeTracks').mockResolvedValue({ tracks: [], catalog: [album, playlist], continuation: null });
+    const browse = jest.spyOn(tauriApi, 'getYouTubeCollectionTracks')
+      .mockRejectedValueOnce(new Error('수록곡 요청 실패'))
+      .mockImplementation(async item => item.id === playlist.id ? [second, first] : [first, second]);
+    const play = jest.spyOn(playerManager, 'play').mockResolvedValue();
+    await act(async () => { render(<App />); });
+    const search = screen.getByLabelText('Search music');
+    fireEvent.change(search, { target: { value: 'test' } });
+    fireEvent.submit(search.closest('form')!);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Test album 수록곡 보기' }));
+    let detail = within(screen.getByRole('region', { name: '수록곡' }));
+    expect(await detail.findByRole('alert')).toHaveTextContent('수록곡 요청 실패');
+    fireEvent.click(detail.getByRole('button', { name: '다시 시도' }));
+    expect((await detail.findAllByRole('listitem'))[0]).toHaveTextContent(first.title);
+    fireEvent.click(detail.getByRole('button', { name: /검색 결과/ }));
+    expect(search).toHaveValue('test');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Test playlist 수록곡 보기' }));
+    detail = within(screen.getByRole('region', { name: '수록곡' }));
+    expect((await detail.findAllByRole('listitem'))[0]).toHaveTextContent(second.title);
+    expect(browse.mock.calls).toEqual([[album], [album], [playlist]]);
+
+    fireEvent.click(screen.getByRole('switch', { name: 'SoundCloud 모드' }));
+    fireEvent.change(screen.getByLabelText('SoundCloud track URL'), { target: { value: 'Night' } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Night listening 수록곡 보기' }));
+    detail = within(screen.getByRole('region', { name: '수록곡' }));
+    expect(await detail.findByRole('listitem')).toHaveTextContent('SoundCloud track');
+    expect(browse).toHaveBeenCalledTimes(3);
+    expect(play).not.toHaveBeenCalled();
+  });
+
   it('adds a search song and an album to a chosen playlist without changing playback', async () => {
     const song = mockTracks[1];
     const album = { id: 'chosen-album', kind: 'album' as const, title: 'Test collection', thumbnail: null };
     const second = { ...song, id: 'album-second', title: 'Second song' };
     jest.spyOn(tauriApi, 'getPlaylists').mockResolvedValue(mockPlaylists);
     jest.spyOn(tauriApi, 'searchYouTubeTracks').mockResolvedValue({ tracks: [song], continuation: null, catalog: [album] });
-    const fetchAlbum = jest.spyOn(tauriApi, 'getYouTubeAlbumTracks').mockResolvedValue([song, second]);
+    const fetchAlbum = jest.spyOn(tauriApi, 'getYouTubeCollectionTracks').mockResolvedValue([song, second]);
     const save = jest.spyOn(tauriApi, 'addTracksToPlaylist').mockResolvedValue(1);
     const play = jest.spyOn(playerManager, 'play');
     await act(async () => { render(<App />); });

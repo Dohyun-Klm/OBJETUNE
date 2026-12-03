@@ -161,6 +161,10 @@
   grid-template-columns: auto minmax(0, 1fr) auto;
 }
 
+.vw-collection-detail .vw-session-queue__row {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .vw-playlist-detail input[type="checkbox"] {
   width: 1rem;
   height: 1rem;

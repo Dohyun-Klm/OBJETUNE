@@ -6,6 +6,8 @@ import './components/VinylRecord.css';
 import objetuneLogo from './objetune-logo.png';
 import { SearchBar } from './components/SearchBar';
 import { SearchCatalog } from './components/SearchCatalog';
+import type { CatalogCollection } from './components/SearchCatalog';
+import { CollectionDetail } from './components/CollectionDetail';
 import { LocalPlaylists, playlistAddSummary, rememberPlaylist } from './components/LocalPlaylists';
 import type { PlaylistLink } from './components/LocalPlaylists';
 import { PlaylistDetail } from './components/PlaylistDetail';
@@ -39,7 +41,7 @@ import {
   registerMediaShortcuts,
   unregisterMediaShortcuts
 } from './services/tauriApi';
-import { getYouTubeAlbumTracks, searchYouTubeTracks } from './services/tauriApi';
+import { getYouTubeCollectionTracks, searchYouTubeTracks } from './services/tauriApi';
 import type { YouTubeCatalogItem, YouTubeSearchMode } from './services/tauriApi';
 
 // Tauri API는 동적으로 가져오기 (테스트 환경에서 모킹 가능)
@@ -48,8 +50,12 @@ const tauriWindow = typeof window !== 'undefined' && (window as any).__TAURI_INT
   ? require('@tauri-apps/api/window')
   : null;
 
-type PlaylistSource = Track | YouTubeCatalogItem | SoundCloudCollection;
+type PlaylistSource = Track | CatalogCollection;
 type PlaylistAddition = { trigger: HTMLButtonElement } & ({ source: PlaylistSource } | { tracks: Track[]; excludeId: string });
+
+function loadCollectionTracks(collection: CatalogCollection) {
+  return 'tracks' in collection ? Promise.resolve(collection.tracks) : getYouTubeCollectionTracks(collection);
+}
 
 function App() {
   // 앱 상태
@@ -104,6 +110,8 @@ function App() {
   const [soundCloudCollections, setSoundCloudCollections] = useState<SoundCloudCollection[]>([]);
   const [playlistPanel, setPlaylistPanel] = useState<'manage' | PlaylistAddition | null>(null);
   const [openPlaylist, setOpenPlaylist] = useState<PlaylistLink | null>(null);
+  const [openCollection, setOpenCollection] = useState<CatalogCollection | null>(null);
+  const collectionTrigger = useRef('');
   const playlistsToggle = useRef<HTMLButtonElement>(null);
   const addition = typeof playlistPanel === 'object' ? playlistPanel : null;
   const additionTitle = addition && ('source' in addition ? addition.source.title : addition.tracks.length + '곡 복사');
@@ -311,7 +319,10 @@ function App() {
 
   const handleYouTubeSearch = async (query: string, continuation?: string) => {
     if (!query.trim()) return;
-    if (!continuation) setOpenPlaylist(null);
+    if (!continuation) {
+      setOpenPlaylist(null);
+      setOpenCollection(null);
+    }
     const request = ++youtubeSearchRequest.current;
     setError(null);
     setYouTubeSearching(true);
@@ -366,6 +377,7 @@ function App() {
 
   const handleSoundCloudUrlSubmit = async (url: string) => {
     setOpenPlaylist(null);
+    setOpenCollection(null);
     const item = await readSoundCloudItem(url);
     if ('collection' in item) {
       const collection = item.collection;
@@ -454,14 +466,14 @@ function App() {
   };
   const handleAddToQueue = (track: Track) => addTracksToQueue([track]);
 
-  const handleAlbum = async (album: YouTubeCatalogItem | SoundCloudCollection, play: boolean) => {
+  const handleAlbum = async (album: CatalogCollection, play: boolean) => {
     if (albumRequest.current) return;
     albumRequest.current = true;
     const intent = play ? ++playbackIntent.current : playbackIntent.current;
     setAddingAlbum(album.id);
     setAlbumStatus('');
     try {
-      const tracks = 'tracks' in album ? album.tracks : await getYouTubeAlbumTracks(album);
+      const tracks = await loadCollectionTracks(album);
       if (!tracks.length) {
         setAlbumStatus(album.title + '의 재생 가능한 수록곡이 없습니다.');
         return;
@@ -473,7 +485,7 @@ function App() {
         setAlbumStatus(album.title + ' 수록곡을 순서대로 대기열에 추가했습니다.');
       }
     } catch (error) {
-      setAlbumStatus(error instanceof Error ? error.message : '앨범을 추가하지 못했습니다.');
+      setAlbumStatus(error instanceof Error ? error.message : '수록곡을 불러오지 못했습니다.');
     } finally {
       albumRequest.current = false;
       setAddingAlbum(null);
@@ -489,8 +501,17 @@ function App() {
     (addition?.trigger ?? playlistsToggle.current)?.focus();
   };
 
+  const showCollection = (collection: CatalogCollection, trigger: HTMLButtonElement) => {
+    collectionTrigger.current = trigger.id;
+    setAlbumStatus('');
+    setOpenPlaylist(null);
+    setPlaylistPanel(null);
+    setOpenCollection(collection);
+  };
+
   const showPlaylist = (playlist: PlaylistLink) => {
     setAlbumStatus('');
+    setOpenCollection(null);
     setOpenPlaylist(playlist);
     setPlaylistPanel(null);
     rememberPlaylist(playlist.id);
@@ -501,7 +522,7 @@ function App() {
     let tracks: Track[];
     if ('source' in addition) {
       const source = addition.source;
-      tracks = 'platform' in source ? [source] : 'tracks' in source ? source.tracks : await getYouTubeAlbumTracks(source);
+      tracks = 'platform' in source ? [source] : await loadCollectionTracks(source);
     } else {
       tracks = addition.tracks;
     }
@@ -641,12 +662,14 @@ function App() {
               <SearchBar
                 value={searchQuery}
                 onSearch={(query) => {
+                  setOpenCollection(null);
                   setOpenPlaylist(null);
                   setSearchQuery(query);
                   clearYouTubeResults();
                 }}
                 platformFilter={platformFilter}
                 onPlatformFilter={(platform) => {
+                  setOpenCollection(null);
                   setOpenPlaylist(null);
                   setPlatformFilter(platform);
                   setSearchQuery('');
@@ -654,6 +677,7 @@ function App() {
                 }}
                 youtubeMode={youtubeMode}
                 onYouTubeModeChange={(mode) => {
+                  setOpenCollection(null);
                   setOpenPlaylist(null);
                   setYouTubeMode(mode);
                   clearYouTubeResults();
@@ -730,6 +754,14 @@ function App() {
                       onPlay={(tracks, first) => void handlePlay(first, tracks)}
                       onQueue={tracks => { addTracksToQueue(tracks); setQueuePanelOpen(true); }}
                       onCopy={(tracks, trigger) => setPlaylistPanel({ tracks, trigger, excludeId: openPlaylist.id })} />
+                  ) : openCollection ? (
+                    <CollectionDetail key={openCollection.id} collection={openCollection} loadTracks={loadCollectionTracks}
+                      onBack={() => {
+                        setOpenCollection(null);
+                        requestAnimationFrame(() => document.getElementById(collectionTrigger.current)?.focus());
+                      }}
+                      onPlay={(tracks, first) => void handlePlay(first, tracks)}
+                      onQueue={tracks => { addTracksToQueue(tracks); setQueuePanelOpen(true); }} />
                   ) : (
                     <>
                       <div className="vw-content__header">
@@ -743,7 +775,7 @@ function App() {
                         />
                       )}
 
-                      <SearchCatalog items={visibleCatalog} busyAlbum={addingAlbum} onAlbum={handleAlbum} onAddToPlaylist={openPlaylistPicker}
+                      <SearchCatalog items={visibleCatalog} busyAlbum={addingAlbum} onOpen={showCollection} onAlbum={handleAlbum} onAddToPlaylist={openPlaylistPicker}
                         onArtist={artist => {
                           setSearchQuery(artist.title);
                           void handleYouTubeSearch(artist.title);

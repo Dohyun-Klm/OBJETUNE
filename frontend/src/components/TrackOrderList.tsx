@@ -5,8 +5,8 @@ interface TrackOrderListProps {
   tracks: Track[];
   onMove?: (source: string, target: string) => void;
   onChoose: (track: Track) => void;
-  onRemove: (track: Track) => void;
-  removeLabel: string;
+  onRemove?: (track: Track) => void;
+  removeLabel?: string;
   activeTrackId?: string;
   busy?: boolean;
   selection?: { ids: Set<string>; toggle: (id: string) => void };
@@ -84,9 +84,9 @@ export function TrackOrderList({ tracks, onMove, onChoose, onRemove, removeLabel
                 <span className="vw-session-queue__artist">{track.artist || '아티스트 정보 없음'}</span>
               </span>
             </button>
-            <button type="button" className="vw-session-queue__remove" title={removeLabel}
+            {onRemove && <button type="button" className="vw-session-queue__remove" title={removeLabel}
               aria-label={track.title + ' ' + removeLabel} disabled={busy}
-              onClick={() => onRemove(track)}>×</button>
+              onClick={() => onRemove(track)}>×</button>}
           </li>
         );
       })}
