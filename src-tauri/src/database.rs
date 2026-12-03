@@ -78,12 +78,12 @@ pub struct Playlist {
 
 impl Playlist {
     pub fn new(name: String) -> Self {
-        let now = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs() as i64;
-        
-        let id = format!("playlist-{}", now);
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static SEQUENCE: AtomicU64 = AtomicU64::new(0);
+
+        let time = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
+        let now = time.as_secs() as i64;
+        let id = format!("playlist-{}-{}-{}", time.as_nanos(), std::process::id(), SEQUENCE.fetch_add(1, Ordering::Relaxed));
         
         Playlist {
             id,
@@ -328,7 +328,7 @@ mod tests {
         tauri::async_runtime::block_on(async {
             let list = crate::create_playlist(crate::CreatePlaylistRequest {
                 name: " Test list ".to_owned(), description: None, cover_image: None,
-            }).await.unwrap();
+            }, None).await.unwrap();
             assert_eq!(list.name, "Test list");
             let make_track = |platform_id: &str| crate::create_track(crate::CreateTrackRequest {
                 platform: "youtube".to_owned(), platform_id: platform_id.to_owned(),
@@ -385,8 +385,39 @@ mod tests {
             assert_eq!(added, 2);
             DB_CONNECTION.lock().unwrap().take();
             init_database(&db_path.to_string_lossy()).unwrap();
-            let tracks = crate::get_playlist_tracks(list.id).await.unwrap();
+            let tracks = crate::get_playlist_tracks(list.id.clone()).await.unwrap();
             assert_eq!(tracks.into_iter().map(|track| track.platform_id).collect::<Vec<_>>(), ["first", "fourth", "third"]);
+
+            let queue_list = |name: &str| crate::CreatePlaylistRequest {
+                name: name.to_owned(), description: None, cover_image: None,
+            };
+            assert!(crate::create_playlist(queue_list("Rollback"), Some(vec![request("first"), request("")])).await.is_err());
+            assert_eq!(crate::get_playlists().await.unwrap().len(), 1);
+            let saved = crate::create_playlist(queue_list("Queue"), Some(vec![request("third"), request("first"), request("fourth")])).await.unwrap();
+            assert_eq!(saved.track_count, 3);
+            crate::rename_playlist(saved.id.clone(), " Renamed queue ".into()).unwrap();
+            let ordered = crate::get_playlist_tracks(saved.id.clone()).await.unwrap();
+            assert_eq!(ordered.iter().map(|track| track.platform_id.as_str()).collect::<Vec<_>>(), ["third", "first", "fourth"]);
+            let ids: Vec<_> = ordered.into_iter().map(|track| track.id).collect();
+            let remaining = vec![ids[1].clone()];
+            crate::replace_playlist_tracks(saved.id.clone(), ids.clone(), remaining.clone()).unwrap();
+            assert!(crate::replace_playlist_tracks(saved.id.clone(), ids.clone(), vec![]).is_err());
+            assert!(crate::replace_playlist_tracks(saved.id.clone(), remaining.clone(), vec!["missing".into()]).is_err());
+            assert_eq!(crate::get_playlist_tracks(saved.id.clone()).await.unwrap()[0].id, ids[1]);
+            crate::replace_playlist_tracks(saved.id.clone(), remaining, ids.clone()).unwrap();
+            DB_CONNECTION.lock().unwrap().take();
+            init_database(&db_path.to_string_lossy()).unwrap();
+            assert!(crate::get_playlists().await.unwrap().iter().any(|list| list.id == saved.id && list.name == "Renamed queue"));
+            let restored = crate::get_playlist_tracks(saved.id.clone()).await.unwrap();
+            assert_eq!(restored.into_iter().map(|track| track.id).collect::<Vec<_>>(), ids);
+
+            assert!(crate::delete_playlist(saved.id).await.unwrap());
+            assert!(crate::delete_playlist(list.id.clone()).await.unwrap());
+            DB_CONNECTION.lock().unwrap().take();
+            init_database(&db_path.to_string_lossy()).unwrap();
+            assert!(crate::get_playlists().await.unwrap().is_empty());
+            assert!(crate::get_playlist_tracks(list.id).await.unwrap().is_empty());
+            assert_eq!(crate::get_all_tracks(None).await.unwrap().len(), 7);
         });
 
         DB_CONNECTION.lock().unwrap().take();
