@@ -75,7 +75,7 @@ export async function checkTauri(): Promise<boolean> {
 }
 
 // Track API
-export async function createTrack(track: Partial<Track> & Pick<Track, 'platform' | 'embedUrl'>): Promise<Track | null> {
+export async function createTrack(track: Partial<Track> & Pick<Track, 'platform' | 'embedUrl'>, registerSoundCloud = false): Promise<Track | null> {
   if (!(await checkTauri())) {
     console.warn('Tauri API not available, track not saved to database');
     return null;
@@ -97,6 +97,7 @@ export async function createTrack(track: Partial<Track> & Pick<Track, 'platform'
       added_at: number;
       is_favorite: boolean;
     }>('create_track', {
+      registerSoundcloud: registerSoundCloud,
       req: {
         platform: track.platform,
         platform_id: track.platformId || 'unknown',
@@ -133,18 +134,18 @@ export async function createTrack(track: Partial<Track> & Pick<Track, 'platform'
   }
 }
 
-export async function getAllTracks(): Promise<Track[]> {
+export async function getAllTracks(registeredSoundCloud = false): Promise<Track[]> {
   if (!(await checkTauri())) {
     return [];
   }
 
   // Test environment fallback
   if (isInTestEnvironment()) {
-    return mockTracksData;
+    return registeredSoundCloud ? mockTracksData.filter(track => track.platform === 'soundcloud' && !track.album) : mockTracksData;
   }
   
   try {
-    const response = await invoke<Array<TrackResponse>>('get_all_tracks');
+    const response = await invoke<Array<TrackResponse>>('get_all_tracks', { registeredSoundcloud: registeredSoundCloud });
 
     return response.map(t => ({
       id: t.id,

@@ -149,15 +149,23 @@ fn set_mode(app: tauri::AppHandle, mode: String) -> Result<bool, String> {
 // ============================================
 
 #[tauri::command]
-async fn create_track(req: CreateTrackRequest) -> Result<TrackResponse, ErrorResponse> {
-    let conn_guard = DB_CONNECTION.lock().map_err(|e| ErrorResponse { 
-        message: format!("Database lock error: {}", e) 
-    })?;
-    
-    let conn = conn_guard.as_ref().ok_or_else(|| ErrorResponse { 
-        message: "Database not initialized. Call initializeDatabase first.".to_string() 
-    })?;
-    
+async fn create_track(req: CreateTrackRequest, register_soundcloud: Option<bool>) -> Result<TrackResponse, ErrorResponse> {
+    let mut guard = DB_CONNECTION.lock()?;
+    let conn = guard.as_mut().ok_or_else(|| ErrorResponse { message: "Database not initialized".into() })?;
+    if !register_soundcloud.unwrap_or(false) {
+        return save_track(conn, req);
+    }
+    if req.platform != "soundcloud" || !req.url.as_deref().is_some_and(|url| url.starts_with("https://soundcloud.com/")) {
+        return Err(ErrorResponse { message: "등록할 SoundCloud 곡 주소가 올바르지 않습니다.".into() });
+    }
+    let transaction = conn.transaction()?;
+    let track = save_track(&transaction, req)?;
+    transaction.execute("INSERT OR IGNORE INTO registered_soundcloud_tracks VALUES (?1)", [&track.id])?;
+    transaction.commit()?;
+    Ok(track)
+}
+
+fn save_track(conn: &rusqlite::Connection, req: CreateTrackRequest) -> Result<TrackResponse, ErrorResponse> {
     let track = Track::from_parts(
         &req.platform,
         &req.platform_id,
@@ -253,7 +261,7 @@ async fn get_track(track_id: String) -> Result<TrackResponse, ErrorResponse> {
 }
 
 #[tauri::command]
-async fn get_all_tracks() -> Result<Vec<TrackResponse>, ErrorResponse> {
+async fn get_all_tracks(registered_soundcloud: Option<bool>) -> Result<Vec<TrackResponse>, ErrorResponse> {
     let conn_guard = DB_CONNECTION.lock().map_err(|e| ErrorResponse { 
         message: format!("Database lock error: {}", e) 
     })?;
@@ -265,10 +273,12 @@ async fn get_all_tracks() -> Result<Vec<TrackResponse>, ErrorResponse> {
     let mut stmt = conn.prepare(
         "SELECT id, platform, platform_id, title, artist, album, duration, thumbnail, url, embed_url, cover_art_url, added_at,
                 EXISTS(SELECT 1 FROM favorites WHERE track_id = id) as is_favorite
-         FROM tracks ORDER BY added_at DESC"
+         FROM tracks
+         WHERE ?1 = 0 OR id IN (SELECT track_id FROM registered_soundcloud_tracks)
+         ORDER BY added_at DESC"
     )?;
     
-    let track_iter = stmt.query_map(rusqlite::params![], |row| {
+    let track_iter = stmt.query_map([registered_soundcloud.unwrap_or(false)], |row| {
         Ok(TrackResponse {
             id: row.get(0)?,
             platform: row.get(1)?,

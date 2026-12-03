@@ -118,7 +118,8 @@ function App() {
           const mode = await getCurrentMode();
           setCurrentMode(mode);
 
-          setLocalTracks(await getAllTracks());
+          const registeredTracks = await getAllTracks(true);
+          setLocalTracks(previous => Array.from(new Map([...registeredTracks, ...previous].map(track => [track.id, track])).values()));
           try {
             const collections = await getSoundCloudCollections();
             setSoundCloudCollections(previous => Array.from(new Map([...collections, ...previous]
@@ -167,8 +168,7 @@ function App() {
     ? soundCloudCollections.filter(collection => collection.title.toLowerCase().includes(query)
       || collection.tracks.some(matchesTrack))
     : catalog;
-  const filteredTracks: Track[] = youtubeResults ?? localTracks.filter(track =>
-    (platformFilter !== 'soundcloud' || track.platform === 'soundcloud') && matchesTrack(track));
+  const filteredTracks: Track[] = platformFilter === 'soundcloud' ? localTracks.filter(matchesTrack) : (youtubeResults ?? []);
 
   const isTurntableMode = currentMode === 'turntable';
   const turntableTrack = nowPlaying.track;
@@ -370,7 +370,7 @@ function App() {
     const saved = await createTrack({
       ...item.track,
       platformId: existing?.platformId || item.track.platformId,
-    });
+    }, true);
     if (!saved) throw new Error('SoundCloud 트랙을 라이브러리에 저장하지 못했습니다.');
     setLocalTracks(previous => existing
       ? previous.map(track => track.id === existing.id ? { ...saved, isFavorite: track.isFavorite } : track)

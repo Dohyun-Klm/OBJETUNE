@@ -113,7 +113,7 @@ pub struct Setting {
 
 /// 데이터베이스 초기화 및 스키마 생성
 pub fn init_database(db_path: &str) -> SqlResult<()> {
-    let conn = Connection::open(db_path)?;
+    let mut conn = Connection::open(db_path)?;
     
     // 외장 키 제약조건 활성화
     conn.execute("PRAGMA foreign_keys = ON;", [])?;
@@ -239,6 +239,21 @@ pub fn init_database(db_path: &str) -> SqlResult<()> {
     conn.execute("CREATE INDEX IF NOT EXISTS idx_playlist_tracks_position ON playlist_tracks(playlist_id, position)", [])?;
     conn.execute("CREATE INDEX IF NOT EXISTS idx_favorites_created_at ON favorites(created_at DESC)", [])?;
     
+    // Older imports stored direct SoundCloud links with no album metadata.
+    let migration = conn.transaction()?;
+    migration.execute_batch(
+        "CREATE TABLE IF NOT EXISTS registered_soundcloud_tracks (
+            track_id TEXT PRIMARY KEY REFERENCES tracks(id) ON DELETE CASCADE
+        );
+        INSERT OR IGNORE INTO registered_soundcloud_tracks (track_id)
+            SELECT id FROM tracks
+            WHERE platform = 'soundcloud' AND url LIKE 'https://soundcloud.com/%'
+                AND trim(COALESCE(album, '')) = ''
+                AND NOT EXISTS (SELECT 1 FROM schema_migrations WHERE version = 2);",
+    )?;
+    migration.execute("INSERT OR IGNORE INTO schema_migrations VALUES (2, ?1)", [current_timestamp()])?;
+    migration.commit()?;
+
     // 연결池에 저장
     *DB_CONNECTION.lock().unwrap() = Some(conn);
     
@@ -320,18 +335,37 @@ mod tests {
                 title: platform_id.to_owned(), artist: "Artist".to_owned(), duration: 125,
                 thumbnail: None, url: None, embed_url: "https://www.youtube.com/embed/example".to_owned(),
                 cover_art_url: None, album: None,
-            });
+            }, None);
             let first = make_track("first").await.unwrap();
             let second = make_track("second").await.unwrap();
             crate::add_track_to_playlist(list.id.clone(), second.id.clone()).await.unwrap();
             crate::add_track_to_playlist(list.id.clone(), first.id.clone()).await.unwrap();
             crate::add_track_to_playlist(list.id.clone(), second.id.clone()).await.unwrap();
 
+            let sc_track = |platform_id: &str, album: Option<&str>| crate::CreateTrackRequest {
+                platform: "soundcloud".to_owned(), platform_id: platform_id.to_owned(),
+                title: platform_id.to_owned(), artist: "Artist".to_owned(), duration: 125,
+                thumbnail: None, url: Some(format!("https://soundcloud.com/user/{platform_id}")),
+                embed_url: "https://w.soundcloud.com/player/".to_owned(), cover_art_url: None,
+                album: album.map(str::to_owned),
+            };
+            crate::create_track(sc_track("direct", None), None).await.unwrap();
+            crate::create_track(sc_track("album-track", Some("An album")), None).await.unwrap();
+            crate::create_track(sc_track("registered", None), Some(true)).await.unwrap();
+            crate::create_track(sc_track("registered", Some("Later album metadata")), None).await.unwrap();
+            {
+                let guard = DB_CONNECTION.lock().unwrap();
+                guard.as_ref().unwrap().execute("DELETE FROM schema_migrations WHERE version = 2", []).unwrap();
+            }
             DB_CONNECTION.lock().unwrap().take();
             init_database(&db_path.to_string_lossy()).unwrap();
             let actual = crate::get_soundcloud_collections(vec![album]).unwrap();
             assert_eq!(actual, vec![refreshed]);
-            assert_eq!(crate::get_all_tracks().await.unwrap().len(), 2);
+            assert_eq!(crate::get_all_tracks(None).await.unwrap().len(), 5);
+            let registered = crate::get_all_tracks(Some(true)).await.unwrap();
+            assert_eq!(registered.len(), 2);
+            assert!(registered.iter().any(|track| track.platform_id == "direct"));
+            assert!(registered.iter().any(|track| track.platform_id == "registered"));
             let tracks = crate::get_playlist_tracks(list.id.clone()).await.unwrap();
             assert_eq!(tracks.into_iter().map(|track| track.id).collect::<Vec<_>>(), [second.id.clone(), first.id.clone()]);
             crate::remove_track_from_playlist(list.id.clone(), second.id).await.unwrap();

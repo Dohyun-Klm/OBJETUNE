@@ -122,13 +122,13 @@ describe('App', () => {
     expect(screen.queryByText(/playlists|favorites|recently played/i)).not.toBeInTheDocument();
   });
 
-  it('renders tracks in library view', async () => {
-    await act(async () => {
-      render(<App />);
-    });
-    await waitFor(() => {
-      expect(screen.getAllByText('Blue Moon').length).toBeGreaterThan(0);
-    });
+  it('keeps registered SoundCloud songs separate from the YouTube view', async () => {
+    const tracks = jest.spyOn(tauriApi, 'getAllTracks').mockResolvedValue([mockTracks[0]]);
+    await act(async () => { render(<App />); });
+    expect(tracks).toHaveBeenCalledWith(true);
+    expect(screen.queryByRole('heading', { name: 'Blue Moon' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('switch', { name: 'SoundCloud 모드' }));
+    expect(await screen.findByRole('heading', { name: 'Blue Moon' })).toBeInTheDocument();
   });
 
   it('renders mini player', async () => {
@@ -150,16 +150,18 @@ describe('App', () => {
     expect(screen.getByRole('button', { name: 'LP' })).toBeInTheDocument();
   });
 
-  it('filters tracks by search query', async () => {
+  it('shows YouTube tracks only after submitting a search', async () => {
     await act(async () => {
       render(<App />);
     });
     await act(async () => {
       const searchInput = screen.getByLabelText('Search music');
-      fireEvent.change(searchInput, { target: { value: 'Blue' } });
+      fireEvent.change(searchInput, { target: { value: 'Let It' } });
+      expect(screen.queryByRole('heading', { name: 'Let It Be' })).not.toBeInTheDocument();
+      fireEvent.submit(searchInput.closest('form')!);
     });
     await waitFor(() => {
-      const blueMoonElements = screen.getAllByText('Blue Moon');
+      const blueMoonElements = screen.getAllByText('Let It Be');
       expect(blueMoonElements.length).toBeGreaterThan(0);
     });
   });
@@ -180,15 +182,18 @@ describe('App', () => {
     const play = jest.spyOn(playerManager, 'play').mockResolvedValue();
     try {
       await act(async () => { render(<App />); });
-      fireEvent.click(screen.getByRole('button', { name: 'Add Blue Moon to queue' }));
+      const searchInput = screen.getByLabelText('Search music');
+      fireEvent.change(searchInput, { target: { value: 'Let It' } });
+      fireEvent.submit(searchInput.closest('form')!);
+      fireEvent.click(await screen.findByRole('button', { name: 'Add Let It Be to queue' }));
       await waitFor(() => expect(play).toHaveBeenCalledTimes(1));
-      expect(load).toHaveBeenCalledWith(expect.objectContaining({ title: 'Blue Moon', artist: mockTracks[0].artist }));
+      expect(load).toHaveBeenCalledWith(expect.objectContaining({ title: 'Let It Be', artist: mockTracks[1].artist }));
       const mini = screen.getByRole('region', { name: 'Mini player' });
       fireEvent.click(within(mini).getByRole('button', { name: '대기열 1' }));
       expect(within(mini).getByRole('region', { name: '현재 재생목록' })).toBeInTheDocument();
       fireEvent.click(screen.getByRole('button', { name: 'LP' }));
       expect(await screen.findByRole('region', { name: 'Turntable' })).toBeInTheDocument();
-      fireEvent.click(screen.getByRole('button', { name: 'Blue Moon 대기열에서 제거' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Let It Be 대기열에서 제거' }));
       expect(screen.getByText('대기 중인 곡이 없습니다.')).toBeInTheDocument();
     } finally {
       load.mockRestore();
@@ -288,6 +293,7 @@ describe('App', () => {
       expect(load).not.toHaveBeenCalled();
       expect(play).not.toHaveBeenCalled();
       expect(screen.getByRole('button', { name: '대기열' })).toBeInTheDocument();
+      expect(save).toHaveBeenCalledWith(expect.objectContaining({ title: track.title }), true);
       expect(save).toHaveBeenCalledTimes(1);
       app.unmount();
       await act(async () => { render(<App />); });
