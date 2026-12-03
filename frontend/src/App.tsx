@@ -761,7 +761,8 @@ function App() {
                         requestAnimationFrame(() => document.getElementById(collectionTrigger.current)?.focus());
                       }}
                       onPlay={(tracks, first) => void handlePlay(first, tracks)}
-                      onQueue={tracks => { addTracksToQueue(tracks); setQueuePanelOpen(true); }} />
+                      onQueue={tracks => { addTracksToQueue(tracks); setQueuePanelOpen(true); }}
+                      onTrackQueue={handleAddToQueue} onAddToPlaylist={openPlaylistPicker} />
                   ) : (
                     <>
                       <div className="vw-content__header">

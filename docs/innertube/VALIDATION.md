@@ -152,3 +152,5 @@ Tauri CLI에서 `cargo tauri build --ci --bundles nsis -- --offline`을 실행�
 
 - 모의 응답에서 YouTube 앨범 및 공개 플레이리스트의 수록 순서와 다음 페이지 토큰, SoundCloud 저장 목록의 표시, 실패 후 재시도, 뒤로 가기 및 자동 재생 없이 열기를 확인했다. React 테스트 42개, TypeScript 검사, InnerTube 파서 테스트 19개, Tauri Rust 테스트 3개와 프런트엔드 빌드가 통과했다. Edge 400×300 및 1440×900에서 표지 클릭과 검색 결과 복귀를 확인했다. 실제 외부 서비스 응답은 확인하지 않았다.
 - 수록곡 보기 변경이 포함된 Windows x64 NSIS 설치 프로그램 빌드가 통과했다.
+
+- Edge 400×300과 1440×900에서 상세 화면의 커버와 곡 목록 배치, 곡별 버튼 세 개를 모의 데이터로 확인했다. React 테스트 43개, TypeScript 검사와 프런트엔드 빌드가 통과했다.

@@ -84,7 +84,7 @@
 
 .vw-mode-switch button,
 .vw-session-queue__toggle,
-.vw-track-order button {
+.vw-track-order button:not(.vw-card-action) {
   border: 1px solid var(--vw-border);
   border-radius: var(--vw-control-radius);
   padding: 0.35rem 0.65rem;

@@ -496,6 +496,45 @@ describe('App', () => {
     expect(play).not.toHaveBeenCalled();
   });
 
+  it('shows the collection cover and applies each row action to just that track', async () => {
+    const [first, second] = mockTracks;
+    const album = { id: 'MPREb_actionAlbum', kind: 'album' as const, title: 'Collection with cover', thumbnail: '/collection-cover.jpg' };
+    jest.spyOn(tauriApi, 'searchYouTubeTracks').mockResolvedValue({ tracks: [], catalog: [album], continuation: null });
+    jest.spyOn(tauriApi, 'getYouTubeCollectionTracks').mockResolvedValue([first, second]);
+    jest.spyOn(tauriApi, 'getPlaylists').mockResolvedValue(mockPlaylists);
+    const save = jest.spyOn(tauriApi, 'addTracksToPlaylist').mockResolvedValue(1);
+    const load = jest.spyOn(playerManager, 'load').mockImplementation(async track => track);
+    const play = jest.spyOn(playerManager, 'play').mockResolvedValue();
+    await act(async () => { render(<App />); });
+    const search = screen.getByLabelText('Search music');
+    fireEvent.change(search, { target: { value: 'Collection' } });
+    fireEvent.submit(search.closest('form')!);
+    fireEvent.click(await screen.findByRole('button', { name: album.title + ' 수록곡 보기' }));
+
+    const section = screen.getByRole('region', { name: '수록곡' });
+    const detail = within(section);
+    expect(section.querySelector('.vw-collection-detail__artwork img')).toHaveAttribute('src', album.thumbnail);
+    const [firstRow, secondRow] = await detail.findAllByRole('listitem');
+    fireEvent.click(within(firstRow).getByRole('button', { name: 'Play ' + first.title }));
+    await waitFor(() => expect(load).toHaveBeenLastCalledWith(first));
+    expect(screen.getByRole('button', { name: '대기열 1' })).toBeInTheDocument();
+
+    fireEvent.click(within(secondRow).getByRole('button', { name: 'Add ' + second.title + ' to queue' }));
+    expect(screen.getByRole('button', { name: '대기열 2' })).toBeInTheDocument();
+    expect(play).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(within(secondRow).getByRole('button', { name: second.title + ' 플레이리스트에 추가' }));
+    const picker = within(screen.getByRole('region', { name: '플레이리스트에 추가' }));
+    fireEvent.change(await picker.findByRole('combobox'), { target: { value: mockPlaylists[1].id } });
+    fireEvent.click(picker.getByRole('button', { name: '추가' }));
+    await waitFor(() => expect(save).toHaveBeenCalledWith(mockPlaylists[1].id, [second]));
+    expect(play).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(within(secondRow).getByRole('button', { name: 'Play ' + second.title }));
+    await waitFor(() => expect(load).toHaveBeenLastCalledWith(second));
+    expect(screen.getByRole('button', { name: '대기열 1' })).toBeInTheDocument();
+  });
+
   it('adds a search song and an album to a chosen playlist without changing playback', async () => {
     const song = mockTracks[1];
     const album = { id: 'chosen-album', kind: 'album' as const, title: 'Test collection', thumbnail: null };

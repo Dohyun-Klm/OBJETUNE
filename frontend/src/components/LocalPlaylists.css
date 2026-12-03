@@ -161,8 +161,76 @@
   grid-template-columns: auto minmax(0, 1fr) auto;
 }
 
+.vw-playlist-detail.vw-collection-detail {
+  max-width: none;
+  grid-template-areas: "back back" "art header" "art tracks";
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: auto max-content 1fr;
+  align-items: start;
+  column-gap: clamp(1rem, 3vw, 3rem);
+}
+
+.vw-collection-detail .vw-playlist-detail__back {
+  grid-area: back;
+  position: static;
+}
+
+.vw-collection-detail .vw-playlist-detail__header {
+  grid-area: header;
+}
+
+.vw-collection-detail .vw-playlist-detail__header h1 {
+  padding-inline-end: 0;
+}
+
+.vw-collection-detail__artwork {
+  grid-area: art;
+  position: sticky;
+  top: 0.5rem;
+  justify-self: center;
+  width: min(100%, max(12rem, calc(100dvh - 12rem)));
+  aspect-ratio: 1;
+  overflow: hidden;
+  border: 1px solid var(--vw-border);
+  border-radius: var(--vw-control-radius);
+  background: var(--vw-bg-card);
+}
+
+.vw-collection-detail__artwork img:not([hidden]) {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.vw-collection-detail__tracks {
+  grid-area: tracks;
+  display: grid;
+  gap: 0.65rem;
+  min-width: 0;
+}
+
 .vw-collection-detail .vw-session-queue__row {
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.vw-collection-detail__track-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+@media (max-width: 700px) {
+  .vw-playlist-detail.vw-collection-detail {
+    grid-template-areas: "back back" "art header" "tracks tracks";
+    grid-template-columns: minmax(5rem, 24%) minmax(0, 1fr);
+    grid-template-rows: auto auto auto;
+    column-gap: 0.75rem;
+  }
+
+  .vw-collection-detail__artwork {
+    position: static;
+  }
 }
 
 .vw-playlist-detail input[type="checkbox"] {

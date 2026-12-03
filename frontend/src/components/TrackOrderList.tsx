@@ -7,12 +7,13 @@ interface TrackOrderListProps {
   onChoose: (track: Track) => void;
   onRemove?: (track: Track) => void;
   removeLabel?: string;
+  renderActions?: (track: Track) => React.ReactNode;
   activeTrackId?: string;
   busy?: boolean;
   selection?: { ids: Set<string>; toggle: (id: string) => void };
 }
 
-export function TrackOrderList({ tracks, onMove, onChoose, onRemove, removeLabel, activeTrackId, busy, selection }: TrackOrderListProps) {
+export function TrackOrderList({ tracks, onMove, onChoose, onRemove, removeLabel, renderActions, activeTrackId, busy, selection }: TrackOrderListProps) {
   const list = useRef<HTMLOListElement>(null);
   const drag = useRef<{ id: string; pointerId: number; startY: number; moved: boolean } | undefined>(undefined);
   const suppressClick = useRef(false);
@@ -84,6 +85,7 @@ export function TrackOrderList({ tracks, onMove, onChoose, onRemove, removeLabel
                 <span className="vw-session-queue__artist">{track.artist || '아티스트 정보 없음'}</span>
               </span>
             </button>
+            {renderActions?.(track)}
             {onRemove && <button type="button" className="vw-session-queue__remove" title={removeLabel}
               aria-label={track.title + ' ' + removeLabel} disabled={busy}
               onClick={() => onRemove(track)}>×</button>}

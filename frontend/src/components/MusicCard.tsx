@@ -51,6 +51,39 @@ export const MusicCardIcon: React.FC<{ name: string; className?: string; size?: 
   ) : null;
 };
 
+export function TrackActions({ track, onPlay, onAddToQueue, onAddToPlaylist }:
+  Pick<MusicCardProps, 'track' | 'onPlay' | 'onAddToQueue' | 'onAddToPlaylist'>) {
+  return (
+    <>
+      <button type="button" className="vw-card-action vw-card-action--play vw-music-card__play-btn" title="재생"
+        aria-label={'Play ' + track.title} onClick={event => {
+          event.stopPropagation();
+          onPlay?.(track);
+        }}>
+        <MusicCardIcon name="play" size={16} />
+      </button>
+      {onAddToQueue && (
+        <button type="button" className="vw-card-action vw-music-card__queue-btn" title="대기열에 추가"
+          aria-label={'Add ' + track.title + ' to queue'} onClick={event => {
+            event.stopPropagation();
+            onAddToQueue(track);
+          }}>
+          <MusicCardIcon name="add" />
+        </button>
+      )}
+      {onAddToPlaylist && (
+        <button type="button" className="vw-card-action" title="플레이리스트에 추가"
+          aria-label={track.title + ' 플레이리스트에 추가'} onClick={event => {
+            event.stopPropagation();
+            onAddToPlaylist(track, event.currentTarget);
+          }}>
+          <MusicCardIcon name="playlistAdd" size={17} />
+        </button>
+      )}
+    </>
+  );
+}
+
 export const MusicCard: React.FC<MusicCardProps> = ({
   track,
   onPlay,
@@ -59,21 +92,11 @@ export const MusicCard: React.FC<MusicCardProps> = ({
   onAddToPlaylist,
   className = '',
 }) => {
-  const handlePlay = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    onPlay?.(track);
-  };
-
   const handleFavorite = (e: React.MouseEvent) => {
     e.stopPropagation();
     if (onFavoriteToggle) {
       onFavoriteToggle(track);
     }
-  };
-
-  const handleAddToQueue = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    onAddToQueue?.(track);
   };
 
   return (
@@ -89,32 +112,7 @@ export const MusicCard: React.FC<MusicCardProps> = ({
         <p className="vw-music-card__artist">{track.artist}</p>
         <p className="vw-music-card__album">{track.album}</p>
         <div className="vw-music-card__actions">
-          <button
-            className="vw-card-action vw-card-action--play vw-music-card__play-btn"
-            onClick={handlePlay}
-            aria-label={`Play ${track.title}`}
-          >
-            <MusicCardIcon name="play" size={16} />
-          </button>
-          {onAddToQueue && (
-            <button
-              className="vw-card-action vw-music-card__queue-btn"
-              onClick={handleAddToQueue}
-              aria-label={`Add ${track.title} to queue`}
-              title="Add to queue"
-            >
-              <MusicCardIcon name="add" size={14} />
-            </button>
-          )}
-          {onAddToPlaylist && (
-            <button type="button" className="vw-card-action" title="플레이리스트에 추가"
-              aria-label={track.title + ' 플레이리스트에 추가'} onClick={event => {
-                event.stopPropagation();
-                onAddToPlaylist(track, event.currentTarget);
-              }}>
-              <MusicCardIcon name="playlistAdd" size={17} />
-            </button>
-          )}
+          <TrackActions track={track} onPlay={onPlay} onAddToQueue={onAddToQueue} onAddToPlaylist={onAddToPlaylist} />
           {onFavoriteToggle && (
             <button
               className="vw-card-action vw-music-card__favorite-btn"
