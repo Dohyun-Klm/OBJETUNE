@@ -736,6 +736,41 @@ async fn add_track_to_playlist(playlist_id: String, track_id: String) -> Result<
 }
 
 #[tauri::command]
+fn move_playlist_track(playlist_id: String, source_id: String, target_id: String) -> Result<(), ErrorResponse> {
+    if source_id == target_id {
+        return Ok(());
+    }
+    let mut guard = DB_CONNECTION.lock()?;
+    let conn = guard.as_mut().ok_or_else(|| ErrorResponse { message: "Database not initialized".into() })?;
+    let transaction = conn.transaction()?;
+    let mut ids = {
+        let mut stmt = transaction.prepare(
+            "SELECT track_id FROM playlist_tracks WHERE playlist_id = ?1 ORDER BY position, track_id",
+        )?;
+        let rows = stmt.query_map([&playlist_id], |row| row.get::<_, String>(0))?;
+        rows.collect::<Result<Vec<_>, _>>()?
+    };
+    let (Some(source), Some(target)) = (
+        ids.iter().position(|id| id == &source_id),
+        ids.iter().position(|id| id == &target_id),
+    ) else {
+        return Err(ErrorResponse { message: "이 목록에서 옮길 곡을 찾지 못했습니다.".into() });
+    };
+    let moved = ids.remove(source);
+    ids.insert(target, moved);
+    {
+        let mut update = transaction.prepare(
+            "UPDATE playlist_tracks SET position = ?1 WHERE playlist_id = ?2 AND track_id = ?3",
+        )?;
+        for (position, id) in ids.iter().enumerate() {
+            update.execute(rusqlite::params![position as i64 + 1, &playlist_id, id])?;
+        }
+    }
+    transaction.commit()?;
+    Ok(())
+}
+
+#[tauri::command]
 async fn remove_track_from_playlist(playlist_id: String, track_id: String) -> Result<bool, ErrorResponse> {
     let conn_guard = DB_CONNECTION.lock().map_err(|e| ErrorResponse { 
         message: format!("Database lock error: {}", e) 
@@ -1650,6 +1685,7 @@ pub fn run() {
             get_playlists,
             get_playlist_tracks,
             add_track_to_playlist,
+            move_playlist_track,
             remove_track_from_playlist,
             delete_playlist,
             add_favorite,

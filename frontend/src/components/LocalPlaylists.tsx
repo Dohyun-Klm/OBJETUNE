@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import type { Playlist, Track } from '../types';
-import { addTrackToPlaylist, createPlaylist, createTrack, getPlaylists, getPlaylistTracks, removeTrackFromPlaylist } from '../services/tauriApi';
+import { addTrackToPlaylist, createPlaylist, createTrack, getPlaylists, getPlaylistTracks, movePlaylistTrack, removeTrackFromPlaylist } from '../services/tauriApi';
+import { TrackOrderList } from './TrackOrderList';
 import './LocalPlaylists.css';
 
-export function LocalPlaylists({ tracks, onPlay }: { tracks: Track[]; onPlay: (tracks: Track[]) => void }) {
+export function LocalPlaylists({ tracks, onPlay, onClose }: { tracks: Track[]; onPlay: (tracks: Track[], first: Track) => void; onClose: () => void }) {
   const [playlists, setPlaylists] = useState<Playlist[]>([]);
   const [playlistId, setPlaylistId] = useState('');
   const [savedTracks, setSavedTracks] = useState<Track[]>([]);
@@ -56,7 +57,12 @@ export function LocalPlaylists({ tracks, onPlay }: { tracks: Track[]; onPlay: (t
   }
 
   return (
-    <section className="vw-local-playlists" aria-label="내 플레이리스트">
+    <section id="local-playlists" className="vw-local-playlists" aria-label="내 플레이리스트"
+      onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); onClose(); } }}>
+      <header className="vw-local-playlists__row vw-local-playlists__heading">
+        <h2>내 플레이리스트</h2>
+        <button type="button" className="vw-card-action" aria-label="닫기" onClick={onClose}>×</button>
+      </header>
       <form onSubmit={event => {
         event.preventDefault();
         if (!name.trim() || busy) return;
@@ -81,7 +87,7 @@ export function LocalPlaylists({ tracks, onPlay }: { tracks: Track[]; onPlay: (t
               {playlists.map(list => <option key={list.id} value={list.id}>{list.name}</option>)}
             </select>
             <button type="button" className="vw-search-bar__submit" disabled={!tracksLoaded || !savedTracks.length || busy}
-              onClick={() => onPlay(savedTracks)}>목록 재생</button>
+              onClick={() => onPlay(savedTracks, savedTracks[0])}>목록 재생</button>
           </div>
 
           {selectedTrack && (
@@ -103,19 +109,16 @@ export function LocalPlaylists({ tracks, onPlay }: { tracks: Track[]; onPlay: (t
           )}
 
           {tracksLoaded && (savedTracks.length ? (
-            <ol>
-              {savedTracks.map(track => (
-                <li key={track.id}>
-                  <span>{track.title} · {track.artist}</span>
-                  <button type="button" className="vw-card-action" disabled={busy}
-                    aria-label={track.title + ' 제거'} title="플레이리스트에서 제거"
-                    onClick={() => void save(async () => {
-                      if (!await removeTrackFromPlaylist(selectedPlaylist, track.id)) throw new Error();
-                      setSavedTracks(await getPlaylistTracks(selectedPlaylist));
-                    })}>×</button>
-                </li>
-              ))}
-            </ol>
+            <TrackOrderList tracks={savedTracks} busy={busy} removeLabel="플레이리스트에서 제거"
+              onChoose={track => onPlay(savedTracks, track)}
+              onMove={(source, target) => void save(async () => {
+                await movePlaylistTrack(selectedPlaylist, source, target);
+                setSavedTracks(await getPlaylistTracks(selectedPlaylist));
+              })}
+              onRemove={track => void save(async () => {
+                if (!await removeTrackFromPlaylist(selectedPlaylist, track.id)) throw new Error();
+                setSavedTracks(await getPlaylistTracks(selectedPlaylist));
+              })} />
           ) : <p>저장된 곡이 없습니다.</p>)}
         </>
       )}

@@ -277,6 +277,10 @@ export async function addTrackToPlaylist(playlistId: string, trackId: string): P
   }
 }
 
+export async function movePlaylistTrack(playlistId: string, sourceId: string, targetId: string) {
+  await invoke('move_playlist_track', { playlistId, sourceId, targetId });
+}
+
 export async function removeTrackFromPlaylist(playlistId: string, trackId: string): Promise<boolean> {
   if (!(await checkTauri())) {
     return false;

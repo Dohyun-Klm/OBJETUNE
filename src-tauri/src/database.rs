@@ -341,6 +341,8 @@ mod tests {
             crate::add_track_to_playlist(list.id.clone(), second.id.clone()).await.unwrap();
             crate::add_track_to_playlist(list.id.clone(), first.id.clone()).await.unwrap();
             crate::add_track_to_playlist(list.id.clone(), second.id.clone()).await.unwrap();
+            assert!(crate::move_playlist_track(list.id.clone(), first.id.clone(), "missing".into()).is_err());
+            crate::move_playlist_track(list.id.clone(), first.id.clone(), second.id.clone()).unwrap();
 
             let sc_track = |platform_id: &str, album: Option<&str>| crate::CreateTrackRequest {
                 platform: "soundcloud".to_owned(), platform_id: platform_id.to_owned(),
@@ -367,7 +369,7 @@ mod tests {
             assert!(registered.iter().any(|track| track.platform_id == "direct"));
             assert!(registered.iter().any(|track| track.platform_id == "registered"));
             let tracks = crate::get_playlist_tracks(list.id.clone()).await.unwrap();
-            assert_eq!(tracks.into_iter().map(|track| track.id).collect::<Vec<_>>(), [second.id.clone(), first.id.clone()]);
+            assert_eq!(tracks.into_iter().map(|track| track.id).collect::<Vec<_>>(), [first.id.clone(), second.id.clone()]);
             crate::remove_track_from_playlist(list.id.clone(), second.id).await.unwrap();
             let tracks = crate::get_playlist_tracks(list.id).await.unwrap();
             assert_eq!(tracks.len(), 1);

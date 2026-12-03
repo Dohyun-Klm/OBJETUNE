@@ -1,7 +1,15 @@
 .vw-local-playlists {
+  position: absolute;
+  top: calc(100% + 0.375rem);
+  right: var(--toolbar-gap);
+  width: min(24rem, calc(100% - 2 * var(--toolbar-gap)));
+  max-height: calc(100dvh - 7rem);
+  box-sizing: border-box;
+  overflow: auto;
+  overscroll-behavior: contain;
+  box-shadow: 0 12px 32px #0008;
   display: grid;
   gap: 0.65rem;
-  margin-bottom: 1rem;
   padding: 0.65rem;
   border: 1px solid var(--vw-border);
   border-radius: var(--vw-control-radius);
@@ -9,25 +17,31 @@
 }
 
 .vw-local-playlists form,
-.vw-local-playlists__row,
-.vw-local-playlists li {
+.vw-local-playlists__row {
   display: flex;
   align-items: center;
   gap: 0.5rem;
 }
 
-.vw-local-playlists select,
-.vw-local-playlists li span {
+.vw-local-playlists select {
   flex: 1;
   min-width: 0;
 }
 
-.vw-local-playlists ol {
-  display: grid;
-  gap: 0.3rem;
-  padding-left: 1.25rem;
+.vw-local-playlists__heading {
+  justify-content: space-between;
 }
 
-.vw-local-playlists :is(ol, p) {
+.vw-local-playlists :is(h2, p) {
   margin: 0;
+}
+
+.vw-local-playlists h2 {
+  font-size: 1rem;
+}
+
+@media (max-width: 900px) {
+  .vw-playlists-toggle {
+    display: none;
+  }
 }

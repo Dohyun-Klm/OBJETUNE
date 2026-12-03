@@ -7,6 +7,7 @@ import objetuneLogo from './objetune-logo.png';
 import { SearchBar } from './components/SearchBar';
 import { SearchCatalog } from './components/SearchCatalog';
 import { LocalPlaylists } from './components/LocalPlaylists';
+import { TrackOrderList } from './components/TrackOrderList';
 import { MusicCard } from './components/MusicCard';
 import { MiniPlayer } from './components/MiniPlayer';
 import { EmptyState } from './components/EmptyState';
@@ -101,9 +102,6 @@ function App() {
     queueRef.current = next;
     setQueue(next);
   }, []);
-  const [queueDropTarget, setQueueDropTarget] = useState<string>();
-  const queueDrag = useRef<{ trackId: string; pointerId: number; startY: number; moved: boolean } | undefined>(undefined);
-  const suppressQueueClick = useRef(false);
   const albumRequest = useRef(false);
   const playbackIntent = useRef(0);
   const playbackPending = useRef(Promise.resolve());
@@ -474,23 +472,6 @@ function App() {
       return next;
     });
   };
-  const updateQueueDrag = (event: React.PointerEvent<HTMLButtonElement>) => {
-    const drag = queueDrag.current;
-    if (!drag || drag.pointerId !== event.pointerId) return;
-    if (!drag.moved && Math.abs(event.clientY - drag.startY) < 6) return;
-    drag.moved = true;
-    suppressQueueClick.current = true;
-    const row = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('[data-queue-track]');
-    const targetId = row?.dataset.queueTrack;
-    setQueueDropTarget(targetId === drag.trackId ? undefined : targetId);
-    return targetId;
-  };
-
-  const endQueueDrag = () => {
-    queueDrag.current = undefined;
-    setQueueDropTarget(undefined);
-  };
-
   // 턴테이블 모드 핸들러
   const handleModeChange = async (mode: 'library' | 'turntable') => {
     try {
@@ -519,60 +500,9 @@ function App() {
         <section id="session-queue" className="vw-session-queue__panel" aria-label="현재 재생목록">
           <h2>현재 재생목록</h2>
           {queue.length === 0 ? <p>대기 중인 곡이 없습니다.</p> : (
-            <ol>
-              {queue.map((track, index) => {
-                const artwork = track.coverArtUrl || track.thumbnail;
-                return (
-                  <li key={track.id} className="vw-session-queue__row"
-                    aria-current={track.id === nowPlaying.track.id ? 'true' : undefined}
-                    data-queue-track={track.id}
-                    data-drop-target={queueDropTarget === track.id ? 'true' : undefined}>
-                    <button type="button" className="vw-session-queue__track"
-                      title="드래그 또는 Alt+↑/↓로 순서 변경"
-                      aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
-                      onPointerDown={event => {
-                        if (event.button !== 0) return;
-                        suppressQueueClick.current = false;
-                        if (event.pointerType === 'touch') return;
-                        queueDrag.current = { trackId: track.id, pointerId: event.pointerId, startY: event.clientY, moved: false };
-                        event.currentTarget.setPointerCapture(event.pointerId);
-                      }}
-                      onPointerMove={updateQueueDrag}
-                      onPointerUp={event => {
-                        const drag = queueDrag.current;
-                        if (drag?.pointerId !== event.pointerId) return;
-                        const targetId = updateQueueDrag(event);
-                        endQueueDrag();
-                        if (targetId) moveQueueTrack(drag.trackId, targetId);
-                      }}
-                      onPointerCancel={endQueueDrag}
-                      onLostPointerCapture={endQueueDrag}
-                      onKeyDown={event => {
-                        if (!event.altKey || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return;
-                        event.preventDefault();
-                        const neighbor = queue[index + (event.key === 'ArrowUp' ? -1 : 1)];
-                        if (neighbor) moveQueueTrack(track.id, neighbor.id);
-                      }}
-                      onClick={event => {
-                        if (!event.detail || !suppressQueueClick.current) void handlePlay(track);
-                        suppressQueueClick.current = false;
-                      }}>
-                      <span className="vw-session-queue__art">
-                        {artwork && !artwork.startsWith('🎵') && <img key={artwork} src={artwork} alt="" draggable={false}
-                          onError={event => { event.currentTarget.hidden = true; }} />}
-                      </span>
-                      <span className="vw-session-queue__info">
-                        <span className="vw-session-queue__title">{track.title}</span>
-                        <span className="vw-session-queue__artist">{track.artist || '아티스트 정보 없음'}</span>
-                      </span>
-                    </button>
-                    <button type="button" className="vw-session-queue__remove" title="대기열에서 제거"
-                      aria-label={track.title + ' 대기열에서 제거'}
-                      onClick={() => updateQueue(prev => prev.filter(item => item.id !== track.id))}>×</button>
-                  </li>
-                );
-              })}
-            </ol>
+            <TrackOrderList tracks={queue} activeTrackId={nowPlaying.track.id} removeLabel="대기열에서 제거"
+              onChoose={track => void handlePlay(track)} onMove={moveQueueTrack}
+              onRemove={track => updateQueue(previous => previous.filter(item => item.id !== track.id))} />
           )}
         </section>
       )}
@@ -618,6 +548,13 @@ function App() {
                 onYouTubeSearch={handleYouTubeSearch}
                 onSoundCloudUrlSubmit={handleSoundCloudUrlSubmit}
               />
+              <button type="button" className="vw-search-bar__submit vw-playlists-toggle"
+                aria-expanded={showPlaylists} aria-controls={showPlaylists ? 'local-playlists' : undefined}
+                onClick={() => setShowPlaylists(open => !open)}>내 플레이리스트</button>
+              {showPlaylists && (
+                <LocalPlaylists tracks={[...localTracks, ...(youtubeResults ?? []), ...soundCloudCollections.flatMap(album => album.tracks)]}
+                  onPlay={(tracks, first) => void handlePlay(first, tracks)} onClose={() => setShowPlaylists(false)} />
+              )}
             </>
           )}
           <div className="vw-mode-switch" role="group" aria-label="화면 모드">
@@ -655,13 +592,7 @@ function App() {
                 <main className="vw-content" role="main">
                   <div className="vw-content__header">
                     <h1 className="vw-content__title">Library</h1>
-                    <button type="button" className="vw-search-bar__submit" aria-expanded={showPlaylists}
-                      onClick={() => setShowPlaylists(open => !open)}>내 플레이리스트</button>
                   </div>
-                  {showPlaylists && (
-                    <LocalPlaylists tracks={[...localTracks, ...(youtubeResults ?? []), ...soundCloudCollections.flatMap(album => album.tracks)]}
-                      onPlay={tracks => void handlePlay(tracks[0], tracks)} />
-                  )}
 
                   {/* 오류 상태 */}
                   {error && (

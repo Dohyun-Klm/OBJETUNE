@@ -83,7 +83,8 @@
 }
 
 .vw-mode-switch button,
-.vw-session-queue button {
+.vw-session-queue__toggle,
+.vw-track-order button {
   border: 1px solid var(--vw-border);
   border-radius: var(--vw-control-radius);
   padding: 0.35rem 0.65rem;
@@ -140,9 +141,10 @@
   font-size: 1rem;
 }
 
-.vw-session-queue__panel ol {
+.vw-track-order {
   display: grid;
   gap: 0.4rem;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
@@ -154,7 +156,7 @@
   gap: 0.35rem;
 }
 
-.vw-session-queue .vw-session-queue__track {
+.vw-track-order .vw-session-queue__track {
   min-width: 0;
   display: grid;
   grid-template-columns: 2.35rem minmax(0, 1fr);
@@ -166,7 +168,7 @@
   user-select: none;
 }
 
-.vw-session-queue .vw-session-queue__track:active {
+.vw-track-order .vw-session-queue__track:active {
   cursor: grabbing;
 }
 
@@ -212,7 +214,7 @@
   font-size: 0.72rem;
 }
 
-.vw-session-queue .vw-session-queue__remove {
+.vw-track-order .vw-session-queue__remove {
   min-width: 2.2rem;
   font-size: 1rem;
 }

@@ -122,6 +122,45 @@ describe('App', () => {
     expect(screen.queryByText(/playlists|favorites|recently played/i)).not.toBeInTheDocument();
   });
 
+  it('creates a playlist by name and saves track edits across reopening', async () => {
+    const list = { ...mockPlaylists[0], id: 'playlist-edits', name: '저녁 음악' };
+    let lists: typeof mockPlaylists = [];
+    let tracks = mockTracks.slice(0, 2);
+    jest.spyOn(tauriApi, 'getPlaylists').mockImplementation(async () => [...lists]);
+    const create = jest.spyOn(tauriApi, 'createPlaylist').mockImplementation(async () => {
+      lists = [list];
+      return list.id;
+    });
+    jest.spyOn(tauriApi, 'getPlaylistTracks').mockImplementation(async () => [...tracks]);
+    const move = jest.spyOn(tauriApi, 'movePlaylistTrack').mockImplementation(async () => {
+      tracks = [tracks[1], tracks[0]];
+    });
+    const remove = jest.spyOn(tauriApi, 'removeTrackFromPlaylist').mockImplementation(async (_, id) => {
+      tracks = tracks.filter(track => track.id !== id);
+      return true;
+    });
+    await act(async () => { render(<App />); });
+    const toggle = screen.getByRole('button', { name: '내 플레이리스트' });
+    fireEvent.click(toggle);
+    const panel = screen.getByRole('region', { name: '내 플레이리스트' });
+    fireEvent.change(within(panel).getByRole('textbox', { name: '새 플레이리스트 이름' }), { target: { value: list.name } });
+    fireEvent.click(within(panel).getByRole('button', { name: '만들기' }));
+    await within(panel).findByRole('button', { name: /Blue Moon.*Billie Holiday/ });
+    expect(create).toHaveBeenCalledWith(list.name);
+    const first = within(panel).getByRole('button', { name: /Blue Moon.*Billie Holiday/ });
+    fireEvent.keyDown(first, { altKey: true, key: 'ArrowDown' });
+    await waitFor(() => expect(within(panel).getAllByRole('listitem')[0]).toHaveTextContent(mockTracks[1].title));
+    expect(move).toHaveBeenCalledWith(list.id, mockTracks[0].id, mockTracks[1].id);
+    fireEvent.click(within(panel).getByRole('button', { name: 'Blue Moon 플레이리스트에서 제거' }));
+    await waitFor(() => expect(within(panel).getAllByRole('listitem')).toHaveLength(1));
+    expect(remove).toHaveBeenCalledWith(list.id, mockTracks[0].id);
+    fireEvent.click(toggle);
+    expect(screen.queryByRole('region', { name: '내 플레이리스트' })).not.toBeInTheDocument();
+    fireEvent.click(toggle);
+    const reopened = await screen.findByRole('region', { name: '내 플레이리스트' });
+    expect(await within(reopened).findByRole('listitem')).toHaveTextContent(mockTracks[1].title);
+  });
+
   it('keeps registered SoundCloud songs separate from the YouTube view', async () => {
     const tracks = jest.spyOn(tauriApi, 'getAllTracks').mockResolvedValue([mockTracks[0]]);
     await act(async () => { render(<App />); });
