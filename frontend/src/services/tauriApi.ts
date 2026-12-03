@@ -747,6 +747,10 @@ export async function setSetting(key: string, value: string): Promise<boolean> {
 }
 
 // Window settings API
+export async function setLpFullscreen(fullscreen: boolean): Promise<void> {
+  await invoke('set_lp_fullscreen', { fullscreen });
+}
+
 export async function toggleAlwaysOnTop(): Promise<boolean> {
   if (!(await checkTauri())) {
     return false;

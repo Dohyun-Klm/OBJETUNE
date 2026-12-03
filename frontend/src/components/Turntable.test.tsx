@@ -107,20 +107,19 @@ describe('Turntable', () => {
     render(<Turntable nowPlaying={mockNowPlaying} playbackState="paused" onPlayPause={() => {}} />);
     const sleeve = screen.getByRole('button', { name: '앨범 커버 앞으로 보기' });
     const art = sleeve.parentElement;
-    const lpMode = screen.getByRole('button', { name: 'LP 앞' });
-    const coverMode = screen.getByRole('button', { name: '커버 앞' });
+    const toggle = screen.getByRole('switch', { name: '커버를 앞에 표시' });
     const press = (element: HTMLElement) =>
       fireEvent(element, new MouseEvent('pointerdown', { bubbles: true, button: 0 }));
 
-    expect(lpMode).toHaveAttribute('aria-pressed', 'true');
+    expect(toggle).not.toBeChecked();
     expect(art).toHaveAttribute('data-front', 'lp');
     press(sleeve);
     expect(art).toHaveAttribute('data-front', 'cover');
     fireEvent.pointerUp(sleeve);
     expect(art).toHaveAttribute('data-front', 'lp');
 
-    fireEvent.click(coverMode);
-    expect(coverMode).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(toggle);
+    expect(toggle).toBeChecked();
     expect(sleeve).toBeDisabled();
     press(sleeve);
     const lp = screen.getByRole('button', { name: 'LP 앞으로 보기' });
@@ -139,7 +138,7 @@ describe('Turntable', () => {
     fireEvent.keyUp(lp, { key: ' ' });
     expect(art).toHaveAttribute('data-front', 'cover');
 
-    fireEvent.click(lpMode);
+    fireEvent.click(toggle);
     expect(art).toHaveAttribute('data-front', 'lp');
     expect(sleeve).toBeEnabled();
   });

@@ -6,6 +6,7 @@ import { Tonearm } from './Tonearm';
 
 interface TurntableProps {
   nowPlaying: NowPlaying | null;
+  fullscreen?: boolean;
   playbackState: PlaybackState;
   progress?: number;
   position?: number;
@@ -49,6 +50,7 @@ function SleeveArtwork({ track }: { track: Track }) {
 
 export const Turntable: React.FC<TurntableProps> = ({
   nowPlaying,
+  fullscreen = false,
   playbackState,
   progress = 0,
   position = 0,
@@ -75,9 +77,9 @@ export const Turntable: React.FC<TurntableProps> = ({
     return () => window.removeEventListener('blur', release);
   }, [backHeld]);
 
-  const chooseFront = (cover: boolean) => {
+  const toggleFront = () => {
     setBackHeld(false);
-    setCoverFirst(cover);
+    setCoverFirst(previous => !previous);
   };
 
   const releaseBack = () => setBackHeld(false);
@@ -113,17 +115,17 @@ export const Turntable: React.FC<TurntableProps> = ({
   const tonearmAngle = isTracking ? 3.2 + 21.2 * groovePosition : -12;
 
   return (
-    <section className={'vw-turntable-container ' + className} aria-label="Turntable">
-      <div className="vw-player-screen__front-mode" role="group" aria-label="LP와 커버 표시 순서">
-        <button type="button" className="vw-search-bar__submit" aria-pressed={!coverFirst}
-          onClick={() => chooseFront(false)}>LP 앞</button>
-        <button type="button" className="vw-search-bar__submit" aria-pressed={coverFirst}
-          onClick={() => chooseFront(true)}>커버 앞</button>
-      </div>
+    <section className={'vw-turntable-container ' + className} aria-label="Turntable" data-fullscreen={fullscreen}>
+      {!fullscreen && <button type="button" className="vw-toggle vw-player-screen__front-mode" role="switch"
+        aria-label="커버를 앞에 표시" aria-checked={coverFirst} onClick={toggleFront}>
+        <span aria-hidden="true">LP 앞</span>
+        <span className="vw-toggle__lever" aria-hidden="true" />
+        <span aria-hidden="true">커버 앞</span>
+      </button>}
       <div className="vw-player-screen__art" data-front={coverOnTop ? 'cover' : 'lp'}>
         {videoSleeve}
         <button type="button" className="vw-player-screen__sleeve" disabled={coverFirst || !track}
-          aria-label="앨범 커버 앞으로 보기" title={coverFirst ? undefined : '누르고 있는 동안 앨범 커버를 앞으로 표시'}
+          aria-label="앨범 커버 앞으로 보기" title={!fullscreen && !coverFirst ? '누르고 있는 동안 앨범 커버를 앞으로 표시' : undefined}
           {...(!coverFirst && track ? holdBack : {})}>
           {track && <SleeveArtwork key={track.id + (track.coverArtUrl || track.thumbnail)} track={track} />}
         </button>
@@ -131,19 +133,19 @@ export const Turntable: React.FC<TurntableProps> = ({
           <div className="vw-turntable__body">
             <VinylRecord isPlaying={isTracking} />
             {coverFirst && <button type="button" className="vw-turntable__peek"
-              aria-label="LP 앞으로 보기" title="누르고 있는 동안 LP를 앞으로 표시" {...holdBack} />}
+              aria-label="LP 앞으로 보기" title={!fullscreen ? '누르고 있는 동안 LP를 앞으로 표시' : undefined} {...holdBack} />}
             <Tonearm angle={tonearmAngle} />
           </div>
         </div>
       </div>
 
       <div className="vw-player-screen__details">
-        <header className="vw-player-screen__metadata" aria-live="polite">
-          <p className="vw-player-screen__eyebrow">NOW SPINNING</p>
+        {(!fullscreen || track) && <header className="vw-player-screen__metadata" aria-live="polite">
+          {!fullscreen && <p className="vw-player-screen__eyebrow">NOW SPINNING</p>}
           <h1 className="vw-player-screen__title">{track?.title || 'Choose a record'}</h1>
-          <p className="vw-player-screen__artist">{track?.artist || 'Select a track from your Library'}</p>
-        </header>
-        <div className="vw-player-controls" role="group" aria-label="Playback controls">
+          {(track?.artist || !fullscreen) && <p className="vw-player-screen__artist">{track?.artist || 'Select a track from your Library'}</p>}
+        </header>}
+        {!fullscreen && <div className="vw-player-controls" role="group" aria-label="Playback controls">
           <button
             className="vw-player-controls__secondary"
             type="button"
@@ -177,9 +179,9 @@ export const Turntable: React.FC<TurntableProps> = ({
             <PlaybackIcon name="next" />
           </button>
           {onVolumeChange && <VolumeControl volume={volume} onChange={onVolumeChange} />}
-        </div>
+        </div>}
       </div>
-      {(onSeek || queueControl) && (
+      {!fullscreen && (onSeek || queueControl) && (
         <div className="vw-player-screen__transport">
           {onSeek && <PlaybackProgress key={track?.id} position={position} duration={duration} onSeek={onSeek} />}
           {queueControl}

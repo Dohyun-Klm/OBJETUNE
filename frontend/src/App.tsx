@@ -35,6 +35,7 @@ import {
   getAllTracks,
   checkTauri,
   getCurrentMode,
+  setLpFullscreen,
   registerMediaShortcuts,
   unregisterMediaShortcuts
 } from './services/tauriApi';
@@ -53,6 +54,9 @@ type PlaylistAddition = { trigger: HTMLButtonElement } & ({ source: PlaylistSour
 function App() {
   // 앱 상태
   const [currentMode, setCurrentMode] = useState<AppMode>('shell');
+  const [lpFullscreen, setFullscreen] = useState(false);
+  const [fullscreenPending, setFullscreenPending] = useState(false);
+  const fullscreenButton = useRef<HTMLButtonElement>(null);
 
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [youtubeMode, setYouTubeMode] = useState<YouTubeSearchMode>('music');
@@ -551,6 +555,32 @@ function App() {
     }
   };
 
+  const changeFullscreen = useCallback(async (enabled: boolean) => {
+    if (fullscreenPending) return;
+    setFullscreenPending(true);
+    try {
+      await setLpFullscreen(enabled);
+      setFullscreen(enabled);
+      if (!enabled) requestAnimationFrame(() => fullscreenButton.current?.focus());
+    } catch {
+      setError(enabled ? '전체화면으로 전환하지 못했습니다.' : '전체화면을 종료하지 못했습니다.');
+    } finally {
+      setFullscreenPending(false);
+    }
+  }, [fullscreenPending]);
+
+  useEffect(() => {
+    if (!lpFullscreen) return;
+    const exitFullscreen = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (!event.repeat) void changeFullscreen(false);
+    };
+    window.addEventListener('keydown', exitFullscreen, true);
+    return () => window.removeEventListener('keydown', exitFullscreen, true);
+  }, [lpFullscreen, changeFullscreen]);
+
   // 컴포넌트 언마운트 시 플레이어 정리
   useEffect(() => {
     return () => {
@@ -604,7 +634,7 @@ function App() {
 
       {/* 메인 컨텐츠 */}
       <div className="vw-main">
-        <header className={isTurntableMode ? "vw-turntable-toolbar vw-turntable-toolbar--lp" : "vw-turntable-toolbar"}>
+        <header hidden={lpFullscreen} className={isTurntableMode ? "vw-turntable-toolbar vw-turntable-toolbar--lp" : "vw-turntable-toolbar"}>
           {!isTurntableMode && (
             <>
               <img className="vw-turntable-toolbar__brand" src={objetuneLogo} alt="OBJETUNE" width={1666} height={376} />
@@ -646,7 +676,12 @@ function App() {
             </>
           )}
           <div className="vw-mode-switch" role="group" aria-label="화면 모드">
-            <button type="button" onClick={() => handleModeChange(isTurntableMode ? 'library' : 'turntable')}>
+            {isTurntableMode && <button type="button" ref={fullscreenButton} className="vw-fullscreen-button"
+              aria-label="LP 전체화면" title="전체화면 (Esc로 나가기)" disabled={fullscreenPending}
+              onClick={() => void changeFullscreen(true)}>
+              <PlaybackIcon name="fullscreen" />
+            </button>}
+            <button type="button" disabled={fullscreenPending} onClick={() => handleModeChange(isTurntableMode ? 'library' : 'turntable')}>
               {isTurntableMode ? '라이브러리' : 'LP'}
             </button>
           </div>
@@ -656,6 +691,7 @@ function App() {
             <div className="vw-turntable-view" hidden={!isTurntableMode}>
               <Turntable
                   nowPlaying={nowPlaying}
+                  fullscreen={lpFullscreen}
                   playbackState={turntablePlaybackState}
                   progress={duration > 0 ? position / duration : 0}
                   position={position}
@@ -670,7 +706,7 @@ function App() {
                   onNext={nextTrack ? handleNext : undefined}
                   className="vw-turntable--mode"
                 />
-                {error && isTurntableMode && <p className="vw-error vw-lp-error" role="alert">{error}</p>}
+                {error && isTurntableMode && !lpFullscreen && <p className="vw-error vw-lp-error" role="alert">{error}</p>}
             </div>
 
             {/* 라이브러리 모드 뷰 */}

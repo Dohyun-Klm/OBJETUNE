@@ -76,7 +76,7 @@ export const SearchBar: React.FC<SearchBarProps> = ({
       {/* Platform toggle button - left side */}
       <button
         type="button"
-        className="vw-search-bar__platform-switch"
+        className="vw-toggle vw-search-bar__platform-switch"
         role="switch"
         aria-checked={platformFilter === 'soundcloud'}
         onClick={handlePlatformToggle}
@@ -84,7 +84,7 @@ export const SearchBar: React.FC<SearchBarProps> = ({
         title="YouTube / SoundCloud 전환"
       >
         <span aria-hidden="true"><span className="vw-search-bar__full-name">YouTube</span><span className="vw-search-bar__short-name">YT</span></span>
-        <span className="vw-search-bar__lever" aria-hidden="true" />
+        <span className="vw-toggle__lever" aria-hidden="true" />
         <span aria-hidden="true"><span className="vw-search-bar__full-name">SoundCloud</span><span className="vw-search-bar__short-name">SC</span></span>
       </button>
       

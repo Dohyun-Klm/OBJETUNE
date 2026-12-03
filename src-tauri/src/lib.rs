@@ -1291,10 +1291,35 @@ async fn set_window_position(app: tauri::AppHandle, x: i32, y: i32) -> Result<bo
     Ok(true)
 }
 
+#[tauri::command]
+async fn set_lp_fullscreen(window: tauri::WebviewWindow, fullscreen: bool) -> Result<(), ErrorResponse> {
+    window.set_fullscreen(fullscreen).map_err(|error| ErrorResponse { message: error.to_string() })
+}
+
+#[cfg(windows)]
+fn apply_title_bar_theme(window: &tauri::WebviewWindow) {
+    use windows::Win32::Graphics::Dwm::{DWMWA_CAPTION_COLOR, DWMWA_TEXT_COLOR, DwmSetWindowAttribute};
+
+    let Ok(hwnd) = window.hwnd() else { return };
+    let colors = [
+        (DWMWA_CAPTION_COLOR, u32::from_le_bytes([0x21, 0x1a, 0x16, 0])),
+        (DWMWA_TEXT_COLOR, u32::from_le_bytes([0xf4, 0xea, 0xd9, 0])),
+    ];
+    for (attribute, color) in colors {
+        // Unsupported Windows versions keep their native title-bar colors.
+        let _ = unsafe {
+            DwmSetWindowAttribute(hwnd, attribute, (&color as *const u32).cast(), size_of::<u32>() as u32)
+        };
+    }
+}
+
 // 창 상태 저장/복원 (위치, 크기, 최대화 여부)
 #[tauri::command]
 async fn save_window_state(app: tauri::AppHandle) -> Result<bool, ErrorResponse> {
     if let Some(window) = app.get_webview_window("main") {
+        if window.is_fullscreen().map_err(|error| ErrorResponse { message: error.to_string() })? {
+            return Ok(true);
+        }
         let pos = window.outer_position().map_err(|e| ErrorResponse { message: e.to_string() })?;
         let size = window.inner_size().map_err(|e| ErrorResponse { message: e.to_string() })?;
         let is_max = window.is_maximized().map_err(|e| ErrorResponse { message: e.to_string() })?;
@@ -1657,6 +1682,10 @@ pub fn run() {
         .setup(|app| {
             app.manage(objetune_innertube::SearchClient::new()?);
             init_db(app.handle().clone()).map_err(|error| std::io::Error::other(error.message))?;
+            #[cfg(windows)]
+            if let Some(window) = app.get_webview_window("main") {
+                apply_title_bar_theme(&window);
+            }
 
             // 시스템 트레이 생성
             let icon = app.default_window_icon()
@@ -1785,6 +1814,7 @@ pub fn run() {
             set_startup_enabled,
             get_minimize_to_tray,
             set_minimize_to_tray,
+            set_lp_fullscreen,
             save_window_state,
             load_window_state,
             get_shuffle,

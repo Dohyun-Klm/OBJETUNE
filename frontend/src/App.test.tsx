@@ -492,7 +492,8 @@ describe('App', () => {
     expect(play).not.toHaveBeenCalled();
   });
 
-  it('reuses the same YouTube mount, volume and queue order when changing modes', async () => {
+  it('preserves the playing track and controls through LP fullscreen and mode changes', async () => {
+    const fullscreen = jest.spyOn(tauriApi, 'setLpFullscreen').mockResolvedValue();
     const load = jest.spyOn(playerManager, 'load').mockImplementation(async track => {
       const mount = document.getElementById('youtube-player-container')!;
       mount.replaceChildren(document.createElement('iframe'));
@@ -509,6 +510,7 @@ describe('App', () => {
     try {
       await act(async () => { render(<App />); });
       const input = screen.getByLabelText('Search music');
+      expect(screen.queryByRole('button', { name: 'LP 전체화면' })).not.toBeInTheDocument();
       fireEvent.change(input, { target: { value: 'Queued' } });
       fireEvent.submit(input.closest('form')!);
       fireEvent.click(await screen.findByRole('button', { name: 'Play Queued one' }));
@@ -532,6 +534,24 @@ describe('App', () => {
       expect(mount.nextElementSibling?.querySelector('img')).toHaveAttribute('src', first.coverArtUrl);
       expect(mount.querySelector('iframe')).toBe(frame);
       expect(within(lp).getByRole('slider', { name: '볼륨' })).toHaveValue('37');
+      fireEvent.click(within(lp).getByRole('switch', { name: '커버를 앞에 표시' }));
+      fireEvent.click(screen.getByRole('button', { name: 'LP 전체화면' }));
+      await waitFor(() => expect(lp).toHaveAttribute('data-fullscreen', 'true'));
+      expect(fullscreen).toHaveBeenCalledWith(true);
+      expect(screen.queryByRole('button', { name: '라이브러리' })).not.toBeInTheDocument();
+      expect(within(lp).queryByRole('switch')).not.toBeInTheDocument();
+      expect(within(lp).queryByRole('slider')).not.toBeInTheDocument();
+      expect(within(lp).queryByRole('group', { name: 'Playback controls' })).not.toBeInTheDocument();
+      expect(within(lp).getByRole('heading', { name: first.title })).toBeVisible();
+      expect(within(lp).getByText(first.artist)).toBeVisible();
+      expect(mount.querySelector('iframe')).toBe(frame);
+      fireEvent.keyDown(window, { key: 'Escape' });
+      await waitFor(() => expect(lp).toHaveAttribute('data-fullscreen', 'false'));
+      expect(fullscreen.mock.calls).toEqual([[true], [false]]);
+      expect(within(lp).getByRole('switch')).toBeChecked();
+      expect(within(lp).getByRole('slider', { name: '볼륨' })).toHaveValue('37');
+      expect(mount.querySelector('iframe')).toBe(frame);
+      expect(play).toHaveBeenCalledTimes(1);
       expect(pause).not.toHaveBeenCalled();
       expect(load).toHaveBeenCalledTimes(1);
       expect(within(lp).getByRole('button', { name: 'Previous track' })).toBeDisabled();

@@ -12,6 +12,17 @@
   border-bottom: 1px solid var(--vw-border);
 }
 
+.vw-turntable-toolbar[hidden] {
+  display: none;
+}
+
+.vw-mode-switch .vw-fullscreen-button {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  padding-inline: 0;
+}
+
 .vw-turntable-toolbar--lp {
   position: absolute;
   top: 0;
@@ -49,17 +60,7 @@
   z-index: 2;
   top: 0.65rem;
   left: clamp(0.65rem, 2vw, 2rem);
-  display: flex;
-  gap: 0.25rem;
-}
-
-.vw-player-screen__front-mode button {
-  padding: 0.4rem 0.6rem;
-}
-
-.vw-player-screen__front-mode button[aria-pressed='true'] {
-  border-color: var(--vw-amber-primary);
-  color: var(--vw-text-primary);
+  min-height: 2.1rem;
 }
 
 .vw-player-screen__art {
@@ -369,6 +370,10 @@
 
 .vw-turntable-view .vw-turntable-container {
   padding-top: 3.25rem;
+}
+
+.vw-turntable-view .vw-turntable-container[data-fullscreen='true'] {
+  padding-block: clamp(1rem, 4vh, 3rem);
 }
 
 @media (prefers-reduced-motion: reduce) {

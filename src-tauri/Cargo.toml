@@ -30,3 +30,6 @@ tauri-plugin-autostart = "2"
 # SQLite support
 rusqlite = { version = "0.35", features = ["bundled"] }
 once_cell = "1.19"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62.2", features = ["Win32_Graphics_Dwm"] }
