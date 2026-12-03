@@ -573,6 +573,74 @@ describe('App', () => {
     expect(play).not.toHaveBeenCalled();
   });
 
+  it('uses playback shortcuts in library and LP only when focus is clear', async () => {
+    const track = { ...mockTracks[0], duration: 60 };
+    jest.spyOn(tauriApi, 'searchYouTubeTracks').mockResolvedValue({ tracks: [track], continuation: null });
+    jest.spyOn(playerManager, 'load').mockResolvedValue(track);
+    jest.spyOn(playerManager, 'getCurrentTrack').mockReturnValue(track);
+    jest.spyOn(playerManager, 'getCurrentTimeSync').mockReturnValue(30);
+    jest.spyOn(playerManager, 'getDurationSync').mockReturnValue(60);
+    jest.spyOn(playerManager, 'getVolume').mockReturnValue(98);
+    const events = jest.spyOn(playerManager, 'on');
+    const emit = (name: string) => events.mock.calls.find(([event]) => event === name)?.[1]({ state: name });
+    const play = jest.spyOn(playerManager, 'play').mockImplementation(async () => { emit('play'); });
+    const pause = jest.spyOn(playerManager, 'pause').mockImplementation(async () => { emit('pause'); });
+    const seek = jest.spyOn(playerManager, 'seekTo').mockResolvedValue();
+    const volume = jest.spyOn(playerManager, 'setVolume').mockResolvedValue();
+    const press = (key: string) => fireEvent.keyDown(document.body, { key });
+    const checkSeek = async (key: string, seconds: number) => {
+      press(key);
+      await waitFor(() => expect(screen.getByRole('slider', { name: '재생 위치' })).toHaveValue(String(seconds)));
+      expect(seek).toHaveBeenLastCalledWith(seconds);
+    };
+
+    await act(async () => { render(<App />); });
+    const search = screen.getByLabelText('Search music');
+    fireEvent.change(search, { target: { value: track.title } });
+    fireEvent.submit(search.closest('form')!);
+    fireEvent.click(await screen.findByRole('button', { name: 'Play ' + track.title }));
+    await screen.findByRole('button', { name: '일시정지' });
+    await waitFor(() => expect(screen.getByRole('slider', { name: '재생 위치' })).toHaveValue('30'));
+
+    search.focus();
+    fireEvent.keyDown(search, { key: ' ' });
+    fireEvent.keyDown(search, { key: 'ArrowRight' });
+    fireEvent.keyDown(search, { key: 'ArrowUp' });
+    expect(pause).not.toHaveBeenCalled();
+    expect(seek).not.toHaveBeenCalled();
+    expect(volume).not.toHaveBeenCalled();
+    search.blur();
+
+    await checkSeek('ArrowRight', 35);
+    await checkSeek('ArrowLeft', 30);
+    press('ArrowUp');
+    expect(volume).toHaveBeenLastCalledWith(100);
+    press('ArrowDown');
+    expect(volume).toHaveBeenLastCalledWith(95);
+    press(' ');
+    expect(pause).toHaveBeenCalledTimes(1);
+    press(' ');
+    expect(play).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'LP' }));
+    await screen.findByRole('region', { name: 'Turntable' });
+    const slider = screen.getByRole('slider', { name: '재생 위치' });
+    slider.focus();
+    fireEvent.keyDown(slider, { key: 'ArrowRight' });
+    expect(seek).toHaveBeenCalledTimes(2);
+    slider.blur();
+    await checkSeek('ArrowRight', 35);
+
+    fireEvent.change(slider, { target: { value: '58' } });
+    await waitFor(() => expect(slider).toHaveValue('58'));
+    await checkSeek('ArrowRight', 60);
+    fireEvent.change(slider, { target: { value: '2' } });
+    await waitFor(() => expect(slider).toHaveValue('2'));
+    await checkSeek('ArrowLeft', 0);
+    press('ArrowDown');
+    expect(volume).toHaveBeenLastCalledWith(90);
+  });
+
   it('preserves the playing track and controls through LP fullscreen and mode changes', async () => {
     const fullscreen = jest.spyOn(tauriApi, 'setLpFullscreen').mockResolvedValue();
     const load = jest.spyOn(playerManager, 'load').mockImplementation(async track => {

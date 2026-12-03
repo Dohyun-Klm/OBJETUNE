@@ -263,41 +263,49 @@
   }
 }
 
-.vw-player-screen__transport {
+.vw-player-screen__details > .vw-playback-progress {
+  margin-top: 0.75rem;
+}
+
+.vw-player-screen__details > .vw-playback-progress + .vw-player-controls {
+  margin-top: 0.75rem;
+}
+
+.vw-player-screen__queue {
   position: absolute;
   inset: auto 1.625rem 1.5rem;
   display: flex;
-  align-items: center;
   justify-content: flex-end;
-  gap: 0.75rem;
   z-index: 3;
+  pointer-events: none;
 }
 
-.vw-player-screen__transport .vw-playback-progress {
-  flex: 1 1 0;
-  max-width: 24rem;
+.vw-player-screen__queue .vw-session-queue {
+  position: static;
+  pointer-events: auto;
 }
 
-.vw-player-screen__transport .vw-session-queue {
-  position: relative;
-  inset: auto;
-  flex-shrink: 0;
-}
-
-.vw-player-screen__transport .vw-session-queue__toggle {
+.vw-player-screen__queue .vw-session-queue__toggle {
   padding: 0.4rem 0.73rem;
   font-size: 0.9rem;
 }
 
-.vw-player-screen__transport .vw-session-queue__toggle .vw-playback-icon {
+.vw-player-screen__queue .vw-session-queue__toggle .vw-playback-icon {
   width: 1.24rem;
   height: 1.24rem;
 }
 
-.vw-player-screen__transport .vw-session-queue__panel {
-  z-index: 30;
-  width: min(25rem, calc(100% + 12rem), calc(100vw - 3.25rem));
-  max-height: min(24rem, 42dvh);
+.vw-player-screen__queue .vw-session-queue__panel {
+  width: min(21rem, 100%);
+  max-height: min(24rem, 30dvh);
+}
+
+@media (max-height: 530px) {
+  .vw-player-screen__queue .vw-session-queue__panel {
+    inset-inline: -0.75rem auto;
+    width: 42vw;
+    max-height: 42dvh;
+  }
 }
 
 @media (max-width: 650px) {

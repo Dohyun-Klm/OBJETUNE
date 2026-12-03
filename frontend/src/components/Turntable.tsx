@@ -145,6 +145,7 @@ export const Turntable: React.FC<TurntableProps> = ({
           <h1 className="vw-player-screen__title">{track?.title || 'Choose a record'}</h1>
           {(track?.artist || !fullscreen) && <p className="vw-player-screen__artist">{track?.artist || 'Select a track from your Library'}</p>}
         </header>}
+        {!fullscreen && onSeek && <PlaybackProgress key={track?.id} position={position} duration={duration} onSeek={onSeek} />}
         {!fullscreen && <div className="vw-player-controls" role="group" aria-label="Playback controls">
           <button
             className="vw-player-controls__secondary"
@@ -181,12 +182,7 @@ export const Turntable: React.FC<TurntableProps> = ({
           {onVolumeChange && <VolumeControl volume={volume} onChange={onVolumeChange} />}
         </div>}
       </div>
-      {!fullscreen && (onSeek || queueControl) && (
-        <div className="vw-player-screen__transport">
-          {onSeek && <PlaybackProgress key={track?.id} position={position} duration={duration} onSeek={onSeek} />}
-          {queueControl}
-        </div>
-      )}
+      {!fullscreen && queueControl && <div className="vw-player-screen__queue">{queueControl}</div>}
     </section>
   );
 };

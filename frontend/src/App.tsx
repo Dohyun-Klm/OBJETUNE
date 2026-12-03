@@ -409,7 +409,7 @@ function App() {
   };
 
   // 재생/일시정지 토글
-  const handlePlayPause = async () => {
+  const handlePlayPause = useCallback(async () => {
     try {
       if (!nowPlaying.track.id) return;
       if (nowPlaying.isPlaying) {
@@ -421,9 +421,9 @@ function App() {
       const message = err instanceof Error ? err.message : '재생 제어 중 오류가 발생했습니다';
       setError(message);
     }
-  };
+  }, [nowPlaying.track.id, nowPlaying.isPlaying]);
 
-  const handleSeek = async (seconds: number) => {
+  const handleSeek = useCallback(async (seconds: number) => {
     if (!turntableTrack.id || duration <= 0 || !Number.isFinite(seconds)) return;
     const target = Math.max(0, Math.min(seconds, duration));
     try {
@@ -433,12 +433,47 @@ function App() {
     } catch {
       setError('재생 위치를 이동하지 못했습니다.');
     }
-  };
+  }, [turntableTrack, duration]);
 
-  const handleVolumeChange = (value: number) => {
+  const handleVolumeChange = useCallback((value: number) => {
     setVolume(value);
     void playerManager.setVolume(value).catch(() => setError('볼륨을 조절하지 못했습니다.'));
-  };
+  }, []);
+
+  useEffect(() => {
+    const handlePlaybackKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      const focused = document.activeElement;
+      if (focused !== document.body && focused !== document.documentElement) return;
+      if (window.getSelection()?.isCollapsed === false) return;
+
+      switch (event.key) {
+        case ' ':
+          if (!turntableTrack.id) return;
+          event.preventDefault();
+          if (nowPlaying.isPlaying && !event.repeat) void handlePlayPause();
+          break;
+        case 'ArrowLeft':
+        case 'ArrowRight': {
+          if (!turntableTrack.id || duration <= 0) return;
+          event.preventDefault();
+          const elapsed = Date.now() >= seekGraceUntil.current && playerManager.getCurrentTrack()?.id === turntableTrack.id
+            ? playerManager.getCurrentTimeSync() : position;
+          void handleSeek(elapsed + (event.key === 'ArrowLeft' ? -5 : 5));
+          break;
+        }
+        case 'ArrowUp':
+        case 'ArrowDown': {
+          event.preventDefault();
+          const next = Math.max(0, Math.min(100, volume + (event.key === 'ArrowUp' ? 5 : -5)));
+          handleVolumeChange(next);
+          break;
+        }
+      }
+    };
+    window.addEventListener('keydown', handlePlaybackKey);
+    return () => window.removeEventListener('keydown', handlePlaybackKey);
+  }, [duration, handlePlayPause, handleSeek, handleVolumeChange, nowPlaying.isPlaying, position, turntableTrack.id, volume]);
 
   const currentQueueIndex = queue.findIndex(track => track.id === nowPlaying.track.id);
   const upcoming = queue.slice(currentQueueIndex + 1);

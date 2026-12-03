@@ -166,6 +166,8 @@ describe('Turntable', () => {
       position={30} duration={180} onSeek={onSeek} />);
     const slider = screen.getByRole('slider', { name: '재생 위치' });
     expect(slider).toHaveAttribute('aria-valuetext', '0:30 / 3:00');
+    expect(screen.getByText(mockTrack.artist).compareDocumentPosition(slider) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(slider.compareDocumentPosition(screen.getByRole('button', { name: 'Play' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     fireEvent.change(slider, { target: { value: '75' } });
     expect(onSeek).toHaveBeenCalledWith(75);
   });
