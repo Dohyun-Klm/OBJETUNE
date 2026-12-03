@@ -3,15 +3,16 @@ import type { Track } from '../types';
 
 interface TrackOrderListProps {
   tracks: Track[];
-  onMove: (source: string, target: string) => void;
+  onMove?: (source: string, target: string) => void;
   onChoose: (track: Track) => void;
   onRemove: (track: Track) => void;
   removeLabel: string;
   activeTrackId?: string;
   busy?: boolean;
+  selection?: { ids: Set<string>; toggle: (id: string) => void };
 }
 
-export function TrackOrderList({ tracks, onMove, onChoose, onRemove, removeLabel, activeTrackId, busy }: TrackOrderListProps) {
+export function TrackOrderList({ tracks, onMove, onChoose, onRemove, removeLabel, activeTrackId, busy, selection }: TrackOrderListProps) {
   const list = useRef<HTMLOListElement>(null);
   const drag = useRef<{ id: string; pointerId: number; startY: number; moved: boolean } | undefined>(undefined);
   const suppressClick = useRef(false);
@@ -42,12 +43,15 @@ export function TrackOrderList({ tracks, onMove, onChoose, onRemove, removeLabel
           <li key={track.id} className="vw-session-queue__row" data-order-track={track.id}
             aria-current={track.id === activeTrackId ? 'true' : undefined}
             data-drop-target={target === track.id ? 'true' : undefined}>
-            <button type="button" className="vw-session-queue__track" disabled={busy}
-              title="드래그 또는 Alt+↑/↓로 순서 변경" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+            {selection && <input type="checkbox" aria-label={track.title + ' 선택'}
+              checked={selection.ids.has(track.id)} disabled={busy} onChange={() => selection.toggle(track.id)} />}
+            <button type="button" className="vw-session-queue__track" data-reorderable={Boolean(onMove)} disabled={busy}
+              title={onMove ? '드래그 또는 Alt+↑/↓로 순서 변경' : undefined}
+              aria-keyshortcuts={onMove ? 'Alt+ArrowUp Alt+ArrowDown' : undefined}
               onPointerDown={event => {
                 if (event.button !== 0) return;
                 suppressClick.current = false;
-                if (event.pointerType === 'touch') return;
+                if (!onMove || event.pointerType === 'touch') return;
                 drag.current = { id: track.id, pointerId: event.pointerId, startY: event.clientY, moved: false };
                 event.currentTarget.setPointerCapture?.(event.pointerId);
               }}
@@ -57,12 +61,12 @@ export function TrackOrderList({ tracks, onMove, onChoose, onRemove, removeLabel
                 if (active?.pointerId !== event.pointerId) return;
                 const id = trackAtPointer(event);
                 clearDrag();
-                if (id && id !== active.id) onMove(active.id, id);
+                if (id && id !== active.id) onMove?.(active.id, id);
               }}
               onPointerCancel={clearDrag}
               onLostPointerCapture={clearDrag}
               onKeyDown={event => {
-                if (!event.altKey || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return;
+                if (!onMove || !event.altKey || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return;
                 event.preventDefault();
                 const neighbor = tracks[index + (event.key === 'ArrowUp' ? -1 : 1)];
                 if (neighbor) onMove(track.id, neighbor.id);

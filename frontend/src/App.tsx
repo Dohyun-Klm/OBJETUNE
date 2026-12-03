@@ -6,7 +6,9 @@ import './components/VinylRecord.css';
 import objetuneLogo from './objetune-logo.png';
 import { SearchBar } from './components/SearchBar';
 import { SearchCatalog } from './components/SearchCatalog';
-import { LocalPlaylists } from './components/LocalPlaylists';
+import { LocalPlaylists, playlistAddSummary, rememberPlaylist } from './components/LocalPlaylists';
+import type { PlaylistLink } from './components/LocalPlaylists';
+import { PlaylistDetail } from './components/PlaylistDetail';
 import { TrackOrderList } from './components/TrackOrderList';
 import { MusicCard } from './components/MusicCard';
 import { MiniPlayer } from './components/MiniPlayer';
@@ -26,6 +28,7 @@ import { setMode as setTauriMode } from './services/tauriApi';
 import { playerManager } from './services/playerManager';
 import {
   createTrack,
+  createPlaylist,
   addTracksToPlaylist,
   getSoundCloudCollections,
   saveSoundCloudCollection,
@@ -45,6 +48,7 @@ const tauriWindow = typeof window !== 'undefined' && (window as any).__TAURI_INT
   : null;
 
 type PlaylistSource = Track | YouTubeCatalogItem | SoundCloudCollection;
+type PlaylistAddition = { trigger: HTMLButtonElement } & ({ source: PlaylistSource } | { tracks: Track[]; excludeId: string });
 
 function App() {
   // 앱 상태
@@ -94,12 +98,17 @@ function App() {
   // 로컬 트랙 및 플레이리스트
   const [localTracks, setLocalTracks] = useState<Track[]>([]);
   const [soundCloudCollections, setSoundCloudCollections] = useState<SoundCloudCollection[]>([]);
-  const [playlistPanel, setPlaylistPanel] = useState<'manage' | { source: PlaylistSource; trigger: HTMLButtonElement } | null>(null);
+  const [playlistPanel, setPlaylistPanel] = useState<'manage' | PlaylistAddition | null>(null);
+  const [openPlaylist, setOpenPlaylist] = useState<PlaylistLink | null>(null);
   const playlistsToggle = useRef<HTMLButtonElement>(null);
   const addition = typeof playlistPanel === 'object' ? playlistPanel : null;
+  const additionTitle = addition && ('source' in addition ? addition.source.title : addition.tracks.length + '곡 복사');
 
   // 큐 패널 상태
   const [queuePanelOpen, setQueuePanelOpen] = useState(false);
+  const [queueName, setQueueName] = useState<string | null>(null);
+  const [savingQueue, setSavingQueue] = useState(false);
+  const [queueSaveStatus, setQueueSaveStatus] = useState('');
   const [queue, setQueue] = useState<Track[]>([]);
   const queueRef = useRef<Track[]>([]);
   const updateQueue = useCallback((update: (previous: Track[]) => Track[]) => {
@@ -298,6 +307,7 @@ function App() {
 
   const handleYouTubeSearch = async (query: string, continuation?: string) => {
     if (!query.trim()) return;
+    if (!continuation) setOpenPlaylist(null);
     const request = ++youtubeSearchRequest.current;
     setError(null);
     setYouTubeSearching(true);
@@ -351,6 +361,7 @@ function App() {
   };
 
   const handleSoundCloudUrlSubmit = async (url: string) => {
+    setOpenPlaylist(null);
     const item = await readSoundCloudItem(url);
     if ('collection' in item) {
       const collection = item.collection;
@@ -474,14 +485,44 @@ function App() {
     (addition?.trigger ?? playlistsToggle.current)?.focus();
   };
 
+  const showPlaylist = (playlist: PlaylistLink) => {
+    setAlbumStatus('');
+    setOpenPlaylist(playlist);
+    setPlaylistPanel(null);
+    rememberPlaylist(playlist.id);
+  };
+
   const addSelectionToPlaylist = async (playlistId: string) => {
     if (!addition) return;
-    const source = addition.source;
-    const tracks = 'platform' in source ? [source] : 'tracks' in source ? source.tracks : await getYouTubeAlbumTracks(source);
+    let tracks: Track[];
+    if ('source' in addition) {
+      const source = addition.source;
+      tracks = 'platform' in source ? [source] : 'tracks' in source ? source.tracks : await getYouTubeAlbumTracks(source);
+    } else {
+      tracks = addition.tracks;
+    }
     if (!tracks.length) throw new Error('목록에 추가할 수 있는 곡을 찾지 못했습니다.');
     const added = await addTracksToPlaylist(playlistId, tracks);
-    setAlbumStatus(added ? source.title + ' · ' + added + '곡을 플레이리스트에 추가했습니다.' : '이미 플레이리스트에 있는 곡입니다.');
+    setAlbumStatus(playlistAddSummary(tracks.length, added));
     closePlaylistPanel();
+  };
+
+  const saveQueue = async () => {
+    const name = queueName?.trim();
+    const tracks = queueRef.current;
+    if (!name || !tracks.length || savingQueue) return;
+    setSavingQueue(true);
+    setQueueSaveStatus('');
+    try {
+      const id = await createPlaylist(name, tracks);
+      rememberPlaylist(id);
+      setQueueName(null);
+      setQueueSaveStatus(name + ' · ' + tracks.length + '곡 저장');
+    } catch {
+      setQueueSaveStatus('대기열을 저장하지 못했습니다. 다시 시도해 주세요.');
+    } finally {
+      setSavingQueue(false);
+    }
   };
 
   const moveQueueTrack = (trackId: string, targetId: string) => {
@@ -522,7 +563,22 @@ function App() {
     <div className="vw-session-queue">
       {queuePanelOpen && (
         <section id="session-queue" className="vw-session-queue__panel" aria-label="현재 재생목록">
-          <h2>현재 재생목록</h2>
+          <div className="vw-session-queue__heading">
+            <h2>현재 재생목록</h2>
+            {queueName === null && queue.length > 0 && <button type="button" className="vw-search-bar__submit"
+              onClick={() => { setQueueName(''); setQueueSaveStatus(''); }}>플레이리스트로 저장</button>}
+          </div>
+          {queueName !== null && <form className="vw-session-queue__save" onSubmit={event => {
+            event.preventDefault();
+            void saveQueue();
+          }}>
+            <input className="vw-search-bar__input" aria-label="대기열 플레이리스트 이름" placeholder="새 플레이리스트 이름"
+              value={queueName} onChange={event => setQueueName(event.target.value)} disabled={savingQueue} />
+            <button type="submit" className="vw-search-bar__submit" disabled={!queueName.trim() || !queue.length || savingQueue}>저장</button>
+            <button type="button" className="vw-card-action" aria-label="저장 취소" disabled={savingQueue}
+              onClick={() => setQueueName(null)}>×</button>
+          </form>}
+          {queueSaveStatus && <p role="status">{queueSaveStatus}</p>}
           {queue.length === 0 ? <p>대기 중인 곡이 없습니다.</p> : (
             <TrackOrderList tracks={queue} activeTrackId={nowPlaying.track.id} removeLabel="대기열에서 제거"
               onChoose={track => void handlePlay(track)} onMove={moveQueueTrack}
@@ -555,17 +611,20 @@ function App() {
               <SearchBar
                 value={searchQuery}
                 onSearch={(query) => {
+                  setOpenPlaylist(null);
                   setSearchQuery(query);
                   clearYouTubeResults();
                 }}
                 platformFilter={platformFilter}
                 onPlatformFilter={(platform) => {
+                  setOpenPlaylist(null);
                   setPlatformFilter(platform);
                   setSearchQuery('');
                   clearYouTubeResults();
                 }}
                 youtubeMode={youtubeMode}
                 onYouTubeModeChange={(mode) => {
+                  setOpenPlaylist(null);
                   setYouTubeMode(mode);
                   clearYouTubeResults();
                 }}
@@ -573,11 +632,16 @@ function App() {
                 onSoundCloudUrlSubmit={handleSoundCloudUrlSubmit}
               />
               <button type="button" ref={playlistsToggle} className="vw-search-bar__submit vw-playlists-toggle"
+                aria-label="내 플레이리스트" title="내 플레이리스트"
                 aria-expanded={playlistPanel === 'manage'} aria-controls={playlistPanel === 'manage' ? 'local-playlists' : undefined}
-                onClick={() => playlistPanel === 'manage' ? closePlaylistPanel() : setPlaylistPanel('manage')}>내 플레이리스트</button>
+                onClick={() => playlistPanel === 'manage' ? closePlaylistPanel() : setPlaylistPanel('manage')}>
+                <PlaybackIcon name="playlists" /><span>내 플레이리스트</span>
+              </button>
               {playlistPanel && (
-                <LocalPlaylists addition={addition ? { title: addition.source.title, onAdd: addSelectionToPlaylist } : undefined}
-                  onPlay={(tracks, first) => void handlePlay(first, tracks)} onClose={closePlaylistPanel} />
+                <LocalPlaylists key={addition ? 'addition' : 'manage'}
+                  addition={addition && additionTitle ? { title: additionTitle, onAdd: addSelectionToPlaylist,
+                    excludeId: 'excludeId' in addition ? addition.excludeId : undefined } : undefined}
+                  onOpen={addition ? undefined : showPlaylist} onClose={closePlaylistPanel} />
               )}
             </>
           )}
@@ -614,10 +678,6 @@ function App() {
               <>
                 {/* 컨텐츠 영역 */}
                 <main className="vw-content" role="main">
-                  <div className="vw-content__header">
-                    <h1 className="vw-content__title">Library</h1>
-                  </div>
-
                   {/* 오류 상태 */}
                   {error && (
                     <div className="vw-error" role="alert">
@@ -625,44 +685,59 @@ function App() {
                     </div>
                   )}
 
-                  {/* 빈 상태 */}
-                  {!youtubeSearching && !error && filteredTracks.length === 0 && visibleCatalog.length === 0 && (
-                    <EmptyState
-                      title="No music found"
-                      description="Try adjusting your search or filter criteria"
-                    />
-                  )}
-
-                  <SearchCatalog items={visibleCatalog} busyAlbum={addingAlbum} onAlbum={handleAlbum} onAddToPlaylist={openPlaylistPicker}
-                    onArtist={artist => {
-                      setSearchQuery(artist.title);
-                      void handleYouTubeSearch(artist.title);
-                    }} />
-                  {/* 결과 목록 */}
-                  {filteredTracks.length > 0 && (
+                  {albumStatus && <p className="vw-library-status" role="status">{albumStatus}</p>}
+                  {openPlaylist ? (
+                    <PlaylistDetail key={openPlaylist.id} playlist={openPlaylist}
+                      onClose={() => { setOpenPlaylist(null); setAlbumStatus(''); playlistsToggle.current?.focus(); }}
+                      onRename={name => setOpenPlaylist({ ...openPlaylist, name })}
+                      onDelete={() => { setOpenPlaylist(null); setPlaylistPanel('manage'); }}
+                      onPlay={(tracks, first) => void handlePlay(first, tracks)}
+                      onQueue={tracks => { addTracksToQueue(tracks); setQueuePanelOpen(true); }}
+                      onCopy={(tracks, trigger) => setPlaylistPanel({ tracks, trigger, excludeId: openPlaylist.id })} />
+                  ) : (
                     <>
-                      {youtubeResults && <h2 className="vw-track-results-title">음원·영상</h2>}
-                      <div className="vw-library-grid">
-                      {filteredTracks.map(track => (
-                        <MusicCard
-                          key={track.id}
-                          track={track}
-                          onPlay={track => void handlePlay(track, [track])}
-                          onAddToQueue={handleAddToQueue}
-                          onAddToPlaylist={openPlaylistPicker}
-                        />
-                      ))}
+                      <div className="vw-content__header">
+                        <h1 className="vw-content__title">Library</h1>
                       </div>
+                      {/* 빈 상태 */}
+                      {!youtubeSearching && !error && filteredTracks.length === 0 && visibleCatalog.length === 0 && (
+                        <EmptyState
+                          title="No music found"
+                          description="Try adjusting your search or filter criteria"
+                        />
+                      )}
+
+                      <SearchCatalog items={visibleCatalog} busyAlbum={addingAlbum} onAlbum={handleAlbum} onAddToPlaylist={openPlaylistPicker}
+                        onArtist={artist => {
+                          setSearchQuery(artist.title);
+                          void handleYouTubeSearch(artist.title);
+                        }} />
+                      {/* 결과 목록 */}
+                      {filteredTracks.length > 0 && (
+                        <>
+                          {youtubeResults && <h2 className="vw-track-results-title">음원·영상</h2>}
+                          <div className="vw-library-grid">
+                            {filteredTracks.map(track => (
+                              <MusicCard
+                                key={track.id}
+                                track={track}
+                                onPlay={track => void handlePlay(track, [track])}
+                                onAddToQueue={handleAddToQueue}
+                                onAddToPlaylist={openPlaylistPicker}
+                              />
+                            ))}
+                          </div>
+                        </>
+                      )}
+                      {catalogUnavailable && <p role="status">앨범·아티스트 결과를 불러오지 못했습니다.</p>}
+                      {youtubeSearching && <p role="status">검색 중…</p>}
+                      {youtubeContinuation && (
+                        <button type="button" className="vw-search-bar__submit vw-search-more" disabled={youtubeSearching}
+                          onClick={() => void handleYouTubeSearch(searchQuery.trim(), youtubeContinuation)}>
+                          더 보기
+                        </button>
+                      )}
                     </>
-                  )}
-                  {catalogUnavailable && <p role="status">앨범·아티스트 결과를 불러오지 못했습니다.</p>}
-                  {albumStatus && <p role="status">{albumStatus}</p>}
-                  {youtubeSearching && <p role="status">검색 중…</p>}
-                  {youtubeContinuation && (
-                    <button type="button" className="vw-search-bar__submit vw-search-more" disabled={youtubeSearching}
-                      onClick={() => void handleYouTubeSearch(searchQuery.trim(), youtubeContinuation)}>
-                      더 보기
-                    </button>
                   )}
                 </main>
 

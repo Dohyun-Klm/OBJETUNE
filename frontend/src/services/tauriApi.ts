@@ -194,8 +194,8 @@ export async function saveSoundCloudCollection(collection: SoundCloudCollection)
 }
 
 // Playlist API
-export async function createPlaylist(name: string): Promise<string> {
-  const playlist = await invoke<PlaylistResponse>('create_playlist', { req: { name } });
+export async function createPlaylist(name: string, tracks?: Track[]): Promise<string> {
+  const playlist = await invoke<PlaylistResponse>('create_playlist', { req: { name }, tracks: tracks?.map(toTrackRequest) });
   return playlist.id;
 }
 export async function getPlaylists(): Promise<Playlist[]> {
@@ -283,6 +283,18 @@ export async function addTrackToPlaylist(playlistId: string, trackId: string): P
 
 export async function addTracksToPlaylist(playlistId: string, tracks: Track[]) {
   return invoke<number>('add_tracks_to_playlist', { playlistId, tracks: tracks.map(toTrackRequest) });
+}
+
+export async function renamePlaylist(playlistId: string, name: string) {
+  await invoke('rename_playlist', { playlistId, name });
+}
+
+export async function replacePlaylistTracks(playlistId: string, current: Track[], next: Track[]) {
+  await invoke('replace_playlist_tracks', {
+    playlistId,
+    expectedIds: current.map(track => track.id),
+    trackIds: next.map(track => track.id),
+  });
 }
 
 export async function movePlaylistTrack(playlistId: string, sourceId: string, targetId: string) {

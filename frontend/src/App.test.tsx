@@ -122,43 +122,148 @@ describe('App', () => {
     expect(screen.queryByText(/playlists|favorites|recently played/i)).not.toBeInTheDocument();
   });
 
-  it('creates a playlist by name and saves track edits across reopening', async () => {
+  it('edits a playlist in the library and restores the saved order after removing filtered selections', async () => {
     const list = { ...mockPlaylists[0], id: 'playlist-edits', name: '저녁 음악' };
-    let lists: typeof mockPlaylists = [];
+    const other = { ...mockPlaylists[1], name: '보관할 음악' };
+    let lists = [other];
     let tracks = mockTracks.slice(0, 2);
     jest.spyOn(tauriApi, 'getPlaylists').mockImplementation(async () => [...lists]);
     const create = jest.spyOn(tauriApi, 'createPlaylist').mockImplementation(async () => {
-      lists = [list];
+      lists = [...lists, list];
       return list.id;
     });
-    jest.spyOn(tauriApi, 'getPlaylistTracks').mockImplementation(async () => [...tracks]);
+    const rename = jest.spyOn(tauriApi, 'renamePlaylist').mockImplementation(async (_, name) => {
+      lists = lists.map(item => item.id === list.id ? { ...item, name } : item);
+    });
+    jest.spyOn(tauriApi, 'getPlaylistTracks').mockImplementation(async () => tracks);
     const move = jest.spyOn(tauriApi, 'movePlaylistTrack').mockImplementation(async () => {
       tracks = [tracks[1], tracks[0]];
     });
-    const remove = jest.spyOn(tauriApi, 'removeTrackFromPlaylist').mockImplementation(async (_, id) => {
-      tracks = tracks.filter(track => track.id !== id);
-      return true;
+    const replace = jest.spyOn(tauriApi, 'replacePlaylistTracks').mockImplementation(async (_, previous, next) => {
+      expect(previous).toEqual(tracks);
+      tracks = next;
     });
+    const copy = jest.spyOn(tauriApi, 'addTracksToPlaylist').mockResolvedValue(2);
+
     await act(async () => { render(<App />); });
     const toggle = screen.getByRole('button', { name: '내 플레이리스트' });
     fireEvent.click(toggle);
-    const panel = screen.getByRole('region', { name: '내 플레이리스트' });
-    fireEvent.change(within(panel).getByRole('textbox', { name: '새 플레이리스트 이름' }), { target: { value: list.name } });
-    fireEvent.click(within(panel).getByRole('button', { name: '만들기' }));
-    await within(panel).findByRole('button', { name: /Blue Moon.*Billie Holiday/ });
+    const panel = within(screen.getByRole('region', { name: '내 플레이리스트' }));
+    fireEvent.change(panel.getByRole('textbox', { name: '새 플레이리스트 이름' }), { target: { value: list.name } });
+    fireEvent.click(panel.getByRole('button', { name: '만들기' }));
+    const detail = within(await screen.findByRole('region', { name: '플레이리스트 상세' }));
+    const first = await detail.findByRole('button', { name: /Blue Moon.*Billie Holiday/ });
     expect(create).toHaveBeenCalledWith(list.name);
-    const first = within(panel).getByRole('button', { name: /Blue Moon.*Billie Holiday/ });
+    expect(detail.getByText(/2곡 · 총 재생 시간/)).toBeInTheDocument();
     fireEvent.keyDown(first, { altKey: true, key: 'ArrowDown' });
-    await waitFor(() => expect(within(panel).getAllByRole('listitem')[0]).toHaveTextContent(mockTracks[1].title));
+    await waitFor(() => expect(detail.getAllByRole('listitem')[0]).toHaveTextContent(mockTracks[1].title));
     expect(move).toHaveBeenCalledWith(list.id, mockTracks[0].id, mockTracks[1].id);
-    fireEvent.click(within(panel).getByRole('button', { name: 'Blue Moon 플레이리스트에서 제거' }));
-    await waitFor(() => expect(within(panel).getAllByRole('listitem')).toHaveLength(1));
-    expect(remove).toHaveBeenCalledWith(list.id, mockTracks[0].id);
+    const original = tracks;
+
+    const filter = detail.getByRole('searchbox', { name: '수록곡 검색' });
+    const sort = detail.getByRole('combobox', { name: '수록곡 정렬' });
+    fireEvent.change(sort, { target: { value: 'title' } });
+    expect(detail.getAllByRole('listitem')[0]).toHaveTextContent(mockTracks[0].title);
+    fireEvent.change(filter, { target: { value: 'Billie' } });
+    expect(detail.getAllByRole('listitem')).toHaveLength(1);
+    fireEvent.click(detail.getByRole('checkbox'));
+    fireEvent.change(filter, { target: { value: mockTracks[1].title } });
+    fireEvent.click(detail.getByRole('checkbox'));
+    fireEvent.click(detail.getByRole('button', { name: '다른 목록에 복사' }));
+    const addPanel = within(screen.getByRole('region', { name: '플레이리스트에 추가' }));
+    const picker = await addPanel.findByRole('combobox');
+    expect(picker).toHaveValue(other.id);
+    expect(addPanel.getAllByRole('option')).toHaveLength(1);
+    fireEvent.click(addPanel.getByRole('button', { name: '추가' }));
+    await waitFor(() => expect(copy).toHaveBeenCalledWith(other.id, original));
+    await waitFor(() => expect(screen.queryByRole('region', { name: '플레이리스트에 추가' })).not.toBeInTheDocument());
+
+    fireEvent.click(detail.getByRole('button', { name: '선택 곡 제거' }));
+    fireEvent.click(await detail.findByRole('button', { name: '실행 취소' }));
+    await waitFor(() => expect(replace).toHaveBeenLastCalledWith(list.id, [], original));
+    fireEvent.change(filter, { target: { value: '' } });
+    fireEvent.change(sort, { target: { value: 'saved' } });
+    expect(detail.getAllByRole('listitem')[0]).toHaveTextContent(mockTracks[1].title);
+    fireEvent.click(detail.getByRole('button', { name: '플레이리스트 옵션' }));
+    fireEvent.click(detail.getByRole('button', { name: '이름 변경' }));
+    fireEvent.change(detail.getByRole('textbox', { name: '플레이리스트 이름' }), { target: { value: '밤 음악' } });
+    fireEvent.click(detail.getByRole('button', { name: '저장' }));
+    expect(await detail.findByRole('heading', { name: '밤 음악' })).toBeInTheDocument();
+    expect(rename).toHaveBeenCalledWith(list.id, '밤 음악');
+
+    fireEvent.click(detail.getByRole('button', { name: /라이브러리/ }));
     fireEvent.click(toggle);
-    expect(screen.queryByRole('region', { name: '내 플레이리스트' })).not.toBeInTheDocument();
-    fireEvent.click(toggle);
-    const reopened = await screen.findByRole('region', { name: '내 플레이리스트' });
-    expect(await within(reopened).findByRole('listitem')).toHaveTextContent(mockTracks[1].title);
+    fireEvent.click(await screen.findByRole('button', { name: '밤 음악' }));
+    const reopened = within(screen.getByRole('region', { name: '플레이리스트 상세' }));
+    expect((await reopened.findAllByRole('listitem'))[0]).toHaveTextContent(mockTracks[1].title);
+  });
+
+  it('confirms playlist deletion in its detail menu and refreshes the list', async () => {
+    let lists = mockPlaylists.slice(0, 2);
+    const [first, second] = lists;
+    jest.spyOn(tauriApi, 'getPlaylists').mockImplementation(async () => lists);
+    jest.spyOn(tauriApi, 'getPlaylistTracks').mockResolvedValue([]);
+    const remove = jest.spyOn(tauriApi, 'deletePlaylist')
+      .mockResolvedValueOnce(false)
+      .mockImplementation(async id => {
+        lists = lists.filter(list => list.id !== id);
+        return true;
+      });
+
+    await act(async () => { render(<App />); });
+    fireEvent.click(screen.getByRole('button', { name: '내 플레이리스트' }));
+    fireEvent.click(await screen.findByRole('button', { name: first.name }));
+    const detail = within(screen.getByRole('region', { name: '플레이리스트 상세' }));
+    const openDelete = () => {
+      fireEvent.click(detail.getByRole('button', { name: '플레이리스트 옵션' }));
+      fireEvent.click(detail.getByRole('button', { name: '목록 삭제' }));
+    };
+    openDelete();
+    expect(detail.getByRole('group')).toHaveAccessibleName('“' + first.name + '” 플레이리스트를 삭제할까요?');
+    fireEvent.click(detail.getByRole('button', { name: '취소' }));
+    expect(detail.queryByRole('group')).not.toBeInTheDocument();
+    expect(remove).not.toHaveBeenCalled();
+
+    openDelete();
+    fireEvent.click(detail.getByRole('button', { name: '삭제' }));
+    expect(await detail.findByRole('alert')).toHaveTextContent('변경을 저장하지 못했습니다');
+    expect(detail.getByRole('heading', { name: first.name })).toBeInTheDocument();
+    fireEvent.click(detail.getByRole('button', { name: '삭제' }));
+    const panel = within(await screen.findByRole('region', { name: '내 플레이리스트' }));
+    expect(await panel.findByRole('button', { name: second.name })).toBeInTheDocument();
+    expect(remove.mock.calls).toEqual([[first.id], [first.id]]);
+    expect(panel.queryByRole('button', { name: first.name })).not.toBeInTheDocument();
+  });
+
+  it('appends playlist tracks and saves the LP queue in its current order', async () => {
+    const [first, second] = mockTracks;
+    const list = mockPlaylists[0];
+    jest.spyOn(tauriApi, 'getPlaylists').mockResolvedValue([list]);
+    jest.spyOn(tauriApi, 'getPlaylistTracks').mockResolvedValue([first, second]);
+    jest.spyOn(playerManager, 'load').mockResolvedValue(first);
+    const play = jest.spyOn(playerManager, 'play').mockResolvedValue();
+    const create = jest.spyOn(tauriApi, 'createPlaylist').mockResolvedValue('saved-queue');
+    await act(async () => { render(<App />); });
+    fireEvent.click(screen.getByRole('button', { name: '내 플레이리스트' }));
+    fireEvent.click(await screen.findByRole('button', { name: list.name }));
+    const playList = await screen.findByRole('button', { name: '목록 재생' });
+    await waitFor(() => expect(playList).toBeEnabled());
+    fireEvent.click(playList);
+    await waitFor(() => expect(play).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: '대기열 끝에 추가' }));
+    expect(play).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'LP' }));
+    const turntable = await screen.findByRole('region', { name: 'Turntable' });
+    const queue = within(await within(turntable).findByRole('region', { name: '현재 재생목록' }));
+    expect(queue.getAllByRole('listitem')).toHaveLength(2);
+    fireEvent.keyDown(queue.getByRole('button', { name: /Blue Moon.*Billie Holiday/ }), { altKey: true, key: 'ArrowDown' });
+    fireEvent.click(queue.getByRole('button', { name: '플레이리스트로 저장' }));
+    fireEvent.change(queue.getByRole('textbox', { name: '대기열 플레이리스트 이름' }), { target: { value: '오늘 재생' } });
+    fireEvent.click(queue.getByRole('button', { name: '저장' }));
+    expect(await queue.findByRole('status')).toHaveTextContent('오늘 재생 · 2곡 저장');
+    expect(create).toHaveBeenCalledWith('오늘 재생', [second, first]);
+    expect(play).toHaveBeenCalledTimes(1);
   });
 
   it('keeps registered SoundCloud songs separate from the YouTube view', async () => {
@@ -367,6 +472,13 @@ describe('App', () => {
       fireEvent.click(trigger);
       const panel = screen.getByRole('region', { name: '플레이리스트에 추가' });
       const picker = await within(panel).findByRole('combobox', { name: '플레이리스트 선택' });
+      expect(within(panel).queryByRole('button', { name: '목록 삭제' })).not.toBeInTheDocument();
+      const filter = within(panel).getByRole('searchbox', { name: '플레이리스트 이름 검색' });
+      if (name.includes('앨범')) {
+        expect(within(picker).getAllByRole('option')[0]).toHaveValue(mockPlaylists[1].id);
+        fireEvent.change(filter, { target: { value: mockPlaylists[1].name } });
+        expect(within(picker).getAllByRole('option')).toHaveLength(1);
+      }
       fireEvent.change(picker, { target: { value: mockPlaylists[1].id } });
       fireEvent.click(within(panel).getByRole('button', { name: '추가' }));
       await waitFor(() => expect(screen.queryByRole('region', { name: '플레이리스트에 추가' })).not.toBeInTheDocument());
@@ -376,6 +488,7 @@ describe('App', () => {
     await chooseAndAdd(album.title + ' 앨범을 플레이리스트에 추가');
     expect(fetchAlbum).toHaveBeenCalledWith(album);
     expect(save).toHaveBeenLastCalledWith(mockPlaylists[1].id, [song, second]);
+    expect(screen.getByText('1곡 추가 · 이미 있는 1곡 건너뜀')).toBeInTheDocument();
     expect(play).not.toHaveBeenCalled();
   });
 

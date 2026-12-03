@@ -7,6 +7,7 @@ const paths = {
   play: 'M7 4v16l13-8z',
   pause: 'M7 5h3v14H7zM14 5h3v14h-3z',
   volume: 'M3 9v6h4l5 4V5L7 9H3zm12 0v6a3 3 0 0 0 0-6zm2-3v2a5 5 0 0 1 0 8v2a7 7 0 0 0 0-12z',
+  playlists: 'M3 5h18v2H3zM3 11h18v2H3zM3 17h18v2H3z',
   queue: 'M3 5h18v2H3zM3 11h12v2H3zM3 17h12v2H3zM17 12v8l5-4z',
 };
 
@@ -14,7 +15,7 @@ export function PlaybackIcon({ name }: { name: keyof typeof paths }) {
   return <svg className="vw-playback-icon" viewBox="0 0 24 24" aria-hidden="true"><path d={paths[name]} /></svg>;
 }
 
-function formatTime(seconds: number) {
+export function formatTime(seconds: number) {
   const whole = Math.floor(seconds);
   const hours = Math.floor(whole / 3600);
   const minutes = Math.floor(whole / 60);
