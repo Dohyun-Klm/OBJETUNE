@@ -1,13 +1,14 @@
 //! SQLite 데이터베이스 저장소
 //! 로컬 메타데이터 및 사용자 컬렉션 관리
 
-use rusqlite::{Connection, Result as SqlResult, params};
+use rusqlite::{Connection, Result as SqlResult, TransactionBehavior, params};
 use serde::{Serialize, Deserialize};
 use std::sync::Mutex;
 use once_cell::sync::Lazy;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub static DB_CONNECTION: Lazy<Mutex<Option<Connection>>> = Lazy::new(|| Mutex::new(None));
+const DEMO_LIBRARY: &str = include_str!("demo_library.sql");
 
 /// 트랙 모델
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -113,10 +114,17 @@ pub struct Setting {
 
 /// 데이터베이스 초기화 및 스키마 생성
 pub fn init_database(db_path: &str) -> SqlResult<()> {
-    let mut conn = Connection::open(db_path)?;
+    let mut connection = Connection::open(db_path)?;
+    initialize_schema(&mut connection, DEMO_LIBRARY)?;
+    *DB_CONNECTION.lock().unwrap() = Some(connection);
+    Ok(())
+}
+
+fn initialize_schema(connection: &mut Connection, demo_library: &str) -> SqlResult<()> {
     
     // 외장 키 제약조건 활성화
-    conn.execute("PRAGMA foreign_keys = ON;", [])?;
+    connection.execute("PRAGMA foreign_keys = ON;", [])?;
+    let conn = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
     
     // 스키마 버전 테이블
     conn.execute(
@@ -128,7 +136,8 @@ pub fn init_database(db_path: &str) -> SqlResult<()> {
     )?;
     
     // 현재 스키마 버전 (0.1.0 기준)
-    if !schema_exists(&conn)? {
+    let fresh_library = !schema_exists(&conn)?;
+    if fresh_library {
         conn.execute("INSERT INTO schema_migrations (version, applied_at) VALUES (1, ?1)", 
             params![current_timestamp()])?;
     }
@@ -240,8 +249,7 @@ pub fn init_database(db_path: &str) -> SqlResult<()> {
     conn.execute("CREATE INDEX IF NOT EXISTS idx_favorites_created_at ON favorites(created_at DESC)", [])?;
     
     // Older imports stored direct SoundCloud links with no album metadata.
-    let migration = conn.transaction()?;
-    migration.execute_batch(
+    conn.execute_batch(
         "CREATE TABLE IF NOT EXISTS registered_soundcloud_tracks (
             track_id TEXT PRIMARY KEY REFERENCES tracks(id) ON DELETE CASCADE
         );
@@ -251,13 +259,13 @@ pub fn init_database(db_path: &str) -> SqlResult<()> {
                 AND trim(COALESCE(album, '')) = ''
                 AND NOT EXISTS (SELECT 1 FROM schema_migrations WHERE version = 2);",
     )?;
-    migration.execute("INSERT OR IGNORE INTO schema_migrations VALUES (2, ?1)", [current_timestamp()])?;
-    migration.commit()?;
+    conn.execute("INSERT OR IGNORE INTO schema_migrations VALUES (2, ?1)", [current_timestamp()])?;
 
-    // 연결池에 저장
-    *DB_CONNECTION.lock().unwrap() = Some(conn);
-    
-    Ok(())
+    // Use the schema's first creation so deleted demo entries stay deleted.
+    if fresh_library {
+        conn.execute_batch(demo_library)?;
+    }
+    conn.commit()
 }
 
 fn schema_exists(conn: &Connection) -> SqlResult<bool> {
@@ -311,9 +319,49 @@ mod tests {
     }
 
     #[test]
+    fn demo_library_is_added_only_on_first_initialization() {
+        fn count(connection: &Connection, table: &str) -> i64 {
+            connection.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |row| row.get(0)).unwrap()
+        }
+
+        let mut fresh = Connection::open_in_memory().unwrap();
+        initialize_schema(&mut fresh, DEMO_LIBRARY).unwrap();
+        assert_eq!(count(&fresh, "playlists"), 2);
+        assert_eq!(count(&fresh, "playlist_tracks"), 10);
+        assert_eq!(count(&fresh, "registered_soundcloud_tracks"), 4);
+        assert_eq!(count(&fresh, "soundcloud_collections"), 2);
+
+        fresh.execute_batch("DELETE FROM playlists; DELETE FROM registered_soundcloud_tracks; DELETE FROM soundcloud_collections;").unwrap();
+        initialize_schema(&mut fresh, DEMO_LIBRARY).unwrap();
+        assert_eq!(count(&fresh, "playlists"), 0);
+        assert_eq!(count(&fresh, "registered_soundcloud_tracks"), 0);
+        assert_eq!(count(&fresh, "soundcloud_collections"), 0);
+
+        let mut existing = Connection::open_in_memory().unwrap();
+        initialize_schema(&mut existing, "").unwrap();
+        existing.execute("INSERT INTO playlists (id, name, created_at, updated_at) VALUES ('existing', 'My playlist', 1, 1)", []).unwrap();
+        initialize_schema(&mut existing, DEMO_LIBRARY).unwrap();
+        assert_eq!(count(&existing, "playlists"), 1);
+        assert_eq!(count(&existing, "registered_soundcloud_tracks"), 0);
+        assert_eq!(count(&existing, "soundcloud_collections"), 0);
+    }
+
+    #[test]
+    fn failed_demo_import_rolls_back_and_can_be_retried() {
+        let mut connection = Connection::open_in_memory().unwrap();
+        let invalid = format!("{DEMO_LIBRARY}\nINSERT INTO missing_table VALUES (1);");
+        assert!(initialize_schema(&mut connection, &invalid).is_err());
+        initialize_schema(&mut connection, DEMO_LIBRARY).unwrap();
+        let playlists: i64 = connection.query_row("SELECT COUNT(*) FROM playlists", [], |row| row.get(0)).unwrap();
+        assert_eq!(playlists, 2);
+    }
+
+    #[test]
     fn test_local_library_persists_lists_and_migrates_soundcloud_once() {
         let db_path = env::temp_dir().join(format!("objetune-local-library-{}.sqlite", std::process::id()));
-        init_database(&db_path.to_string_lossy()).unwrap();
+        let mut connection = Connection::open(&db_path).unwrap();
+        initialize_schema(&mut connection, "").unwrap();
+        *DB_CONNECTION.lock().unwrap() = Some(connection);
         let album = serde_json::json!({
             "id": "https://soundcloud.com/user/sets/album",
             "kind": "album", "title": "Album", "thumbnail": null,

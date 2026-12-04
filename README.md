@@ -22,7 +22,9 @@ YouTube 검색 결과를 아티스트, 앨범, 음원·영상 순으로 봅니�
 
 ## 설치와 첫 실행
 
-Windows x64에서 [소스 빌드 절차](#소스에서-실행하거나-설치-파일-만들기)에 따라 `OBJETUNE_0.1.0_x64-setup.exe`를 만들 수 있습니다. 설치 파일을 실행한 뒤 시작 메뉴에서 **OBJETUNE**을 엽니다.
+Windows x64용 `OBJETUNE_0.1.1_x64-setup.exe`를 [GitHub Releases](https://github.com/Dohyun-Klm/OBJETUNE/releases/latest)에서 내려받거나 [소스에서 빌드](#소스에서-실행하거나-설치-파일-만들기)할 수 있습니다. 설치 파일을 실행한 뒤 시작 메뉴에서 **OBJETUNE**을 엽니다.
+
+새 라이브러리를 처음 열면 **내 플레이리스트**에 시연 목록 2개가 들어 있습니다. **SoundCloud**로 전환하면 공개 등록 트랙 4개와 앨범·플레이리스트 2개를 볼 수 있습니다. 처음 만든 라이브러리에 한 번만 추가하며, 기존 설치의 라이브러리에는 자동 추가하지 않습니다.
 
 1. 라이브러리에서 YouTube를 선택하고 곡명이나 아티스트 이름을 검색합니다.
 2. 곡의 **재생** 버튼을 눌러 듣거나 **대기열에 추가** 버튼으로 이어 들을 곡을 모읍니다.
@@ -100,11 +102,11 @@ Tauri 개발 모드는 프런트엔드 개발 서버를 `3010` 포트에서 시�
 cargo tauri build --ci --bundles nsis
 ```
 
-Windows x64 설치 파일 위치는 `src-tauri\target\release\bundle\nsis\OBJETUNE_0.1.0_x64-setup.exe`입니다.
+Windows x64 설치 파일 위치는 `src-tauri\target\release\bundle\nsis\OBJETUNE_0.1.1_x64-setup.exe`입니다.
 
 ## 검증과 알려진 제한
 
-React 테스트 47개, Rust 검색 모듈 테스트 19개, Tauri의 SQLite 테스트 3개와 TypeScript 검사를 통과했습니다. Windows x64 NSIS 빌드, 재설치, 앱 실행도 확인했습니다. 검색 모듈의 실제 네트워크 테스트 2개는 로컬 테스트에서 제외했습니다. 검증 범위는 [검증 기록](docs/innertube/VALIDATION.md)에 있습니다.
+React 테스트 47개, Rust 검색 모듈 테스트 19개, Tauri의 SQLite 테스트 5개와 TypeScript 검사를 통과했습니다. Windows x64 NSIS 빌드, 재설치, 앱 실행도 확인했습니다. 검색 모듈의 실제 네트워크 테스트 2개는 로컬 테스트에서 제외했습니다. 검증 범위는 [검증 기록](docs/innertube/VALIDATION.md)에 있습니다.
 
 ```powershell
 npm --prefix frontend test -- --runInBand
