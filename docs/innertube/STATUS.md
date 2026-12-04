@@ -126,3 +126,5 @@
 
 - GitHub의 기본 브랜치인 `main`을 InnerTube 커밋 `b52b0d4`로 전진시켰다. 이후 개발은 `C:/workspaces/objetune-innertube`의 `main`에서 진행한다.
 - 기존 API 작업 폴더의 미커밋 변경은 로컬 `codex/official-api-local-backup` 브랜치에 보존했다.
+
+- Windows 설치 이름과 창 제목을 OBJETUNE으로 변경했다. 앱 식별자 `com.objetune.innertube`를 유지해 기존 플레이리스트와 설정을 같은 위치에서 읽는다.

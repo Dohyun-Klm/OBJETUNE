@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "OBJETUNE InnerTube",
+  "productName": "OBJETUNE",
   "version": "0.1.0",
   "identifier": "com.objetune.innertube",
   "build": {
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "OBJETUNE InnerTube",
+        "title": "OBJETUNE",
         "width": 800,
         "height": 600,
         "minWidth": 400,
