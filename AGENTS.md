@@ -14,7 +14,7 @@ Rules:
 
 ## InnerTube Edition
 
-- Make InnerTube changes only in the `variant/innertube` Worktree. Leave the official app's Worktree and user data in place.
+- InnerTube is the default edition on `main`. Use the InnerTube Worktree for active development. Preserve the local legacy API backup and its user data.
 - Use synthetic fixtures for local Phase 1 verification. Confirm YouTube's express permission and its scope before enabling requests to undocumented endpoints.
 - Keep YouTube playback on the official IFrame Player API and SoundCloud playback on its official Widget API. Do not add media extraction, downloads, direct streams, or access restriction bypasses.
 - Isolate the app identifier, app data, and SQLite path before launching the Windows variant. Record progress and checks under `docs/innertube/`.
