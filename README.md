@@ -15,6 +15,26 @@ Windows 앱의 검색과 재생에는 개인 YouTube Data API 키나 별도 API 
 3. **라이브러리**로 돌아와 **SoundCloud**로 전환합니다. 이미 등록된 곡과 앨범이 보이며, 앨범 제목이나 커버를 누르면 수록곡이 열립니다.
 4. **YouTube**로 전환해 좋아하는 곡을 검색하고 **대기열에 추가**를 눌러 봅니다. 대기열에서 곡 순서를 바꾸거나 현재 순서를 플레이리스트에 저장할 수 있습니다.
 
+### SoundCloud 등록 예시
+
+**SoundCloud**로 전환한 뒤 아래 주소를 입력창에 붙여 넣고 추가 버튼을 누릅니다.
+
+| 등록 유형 | 예시 | 붙여 넣을 주소 |
+| --- | --- | --- |
+| 개별 트랙 | V – 풍경 | <https://soundcloud.com/bangtan/kimv01> |
+| 앨범·플레이리스트 | Daniel Caesar – Praise Break | <https://soundcloud.com/danielcaesar/sets/daniel-caesar-praise-break> |
+
+### YouTube 추천 검색어
+
+**YouTube**로 전환해 **음원 우선**에서 아래 검색어를 입력합니다.
+
+- `code kunst love is blind`
+- `George Benson - Nothing's Gonna Change My Love For You`
+- `Redbone - Come And Get Your Love`
+- `Earth, Wind & Fire - September`
+- `Gilbert O'Sullivan - Alone Again (Naturally)`
+- `김현철 Vol.1` · 개별 곡은 `김현철 오랜만에` 또는 `김현철 동네`로 검색합니다.
+
 ## 화면
 
 ### 라이브러리
