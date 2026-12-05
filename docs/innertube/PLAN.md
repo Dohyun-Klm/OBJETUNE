@@ -1,6 +1,6 @@
-# OBJETUNE InnerTube Edition 개발 계획
+# OBJETUNE InnerTube 초기 개발 계획
 
-기준은 공식 버전의 `abaef4c4ea7b10cc0008223b7671563d56714e00`이다. 작업은 `variant/innertube` Worktree에서 수행한다.
+공식 API 버전의 `abaef4c4ea7b10cc0008223b7671563d56714e00`를 기준으로 `variant/innertube` 워크트리에서 진행한 초기 계획이다. InnerTube는 현재 `main`의 기본 구현이다. 현재 개발·실행 방법은 [프로젝트 README](../../README.md), 구현 경과는 [진행 상태](STATUS.md)를 참고한다.
 
 1. **검색 기술 검증.** 합성 응답으로 Rust 파서의 통합·Songs·Videos 결과, 영상 ID와 메타데이터, Continuation, 실패 처리를 검사한다. YouTube의 명시적 허가 범위를 확인하면 제한된 실제 검색으로 요청과 결과 구조를 검증한다.
 2. **검색 교체.** React → Tauri IPC → Rust 검색 → 기존 Track으로 연결한다. 모드별 요청, 요청 취소, 늦게 도착한 응답 차단을 적용한다. 커서는 검색어·필터·세션에 묶고 페이지 간 중복과 반복 토큰을 처리한다. 허가 범위 안에서 입력 검증, 단일 엔드포인트·클라이언트 설정, 타임아웃, 제한적 재시도, 요청 빈도 제한, 만료 캐시를 구현한다. `401`·`403`은 접근 오류, `429`는 대기 상태로 표시한다. 신규 분기의 Data API 검색과 Axum·OCI 의존을 제거한다.

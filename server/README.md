@@ -1,6 +1,6 @@
-# OBJETUNE API Server
+# OBJETUNE 레거시 API 서버
 
-Rust + Axum 기반 YouTube 검색 API 서버
+초기 OBJETUNE의 Rust·Axum 기반 YouTube Data API 검색 서버입니다. 아래 명령은 이 서버를 단독으로 실행하고 검증할 때 사용합니다. 현재 Windows 앱은 내장 Rust 검색 모듈을 사용합니다. 앱 개발과 설치는 [프로젝트 README](../README.md)를 참고하세요.
 
 ## 기능
 
@@ -54,36 +54,27 @@ SoundCloud 트랙 URL에서 정보 추출
 
 ### 로컬 개발
 
-1. `.env.example`을 복사하여 `.env` 생성
-2. `YOUTUBE_API_KEY`에 실제 키 입력
+1. 저장소 루트의 `.env.example`을 `.env`로 복사합니다.
+2. 레거시 YouTube 검색을 사용할 때는 `YOUTUBE_API_KEY`를 설정합니다.
 
-```bash
-cp .env.example .env
-# .env 파일을 열어 YOUTUBE_API_KEY 설정
+```powershell
+Copy-Item .env.example .env
 ```
 
 ### 실행
 
-```bash
-# API 서버만 실행 (프로젝트 루트에서)
+저장소 루트에서 레거시 서버를 실행합니다.
+
+```powershell
 npm run dev:server
-
-# React 개발 서버와 함께 실행할 때는 별도 터미널에서
-npm run dev
-
-# Tauri 개발 실행: API 서버 바이너리 빌드 후 앱이 서버를 자동 실행
-npm run tauri:dev
-
-# Windows 배포 빌드: release API 서버를 리소스에 포함
-npm run tauri:build
 ```
 
-API 키는 Axum 프로세스의 `YOUTUBE_API_KEY` 환경변수에서만 읽습니다. 개발 환경에서는 프로젝트 루트의 `.env`를 Axum 서버가 읽습니다. 배포 환경에서는 OBJETUNE을 실행하는 계정의 환경변수로 설정해야 합니다. API 서버는 `127.0.0.1:8080`에만 바인딩합니다.
+Axum은 시작할 때 프로젝트 루트의 `.env`를 읽습니다. YouTube API 키는 서버 프로세스의 `YOUTUBE_API_KEY` 환경변수에서 가져옵니다. 기본 주소는 `127.0.0.1:8080`이며, 포트는 `API_PORT`로 조정할 수 있습니다.
 
 ### 테스트
 
-```bash
-cargo test
+```powershell
+cargo test --manifest-path server/Cargo.toml
 ```
 
 ### Production CORS 설정
@@ -98,14 +89,10 @@ export CORS_ORIGINS="https://yourdomain.com,https://app.yourdomain.com"
 CORS_ORIGINS=https://yourdomain.com,https://app.yourdomain.com
 ```
 
-## 프론트엔드 연동
+## 서버 상태 확인
 
-React/Vite 개발 서버(http://localhost:3000)에서 직접 호출됩니다.
-
-```tsx
-// 프론트엔드 예시
-const response = await fetch('/api/v1/youtube/search?q=query&limit=10');
-const data = await response.json();
+```powershell
+Invoke-RestMethod http://127.0.0.1:8080/health
 ```
 
 ## 보안 고려사항

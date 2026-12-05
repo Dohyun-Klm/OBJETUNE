@@ -1,46 +1,16 @@
-# Getting Started with Create React App
+# OBJETUNE 프런트엔드
 
-This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
+React와 TypeScript로 작성한 라이브러리, LP 감상, 재생 제어, 플레이리스트 화면입니다. Windows 앱 설치와 전체 개발 환경은 [프로젝트 README](../README.md)를 참고하세요.
 
-## Available Scripts
+## 개발 명령
 
-In the project directory, you can run:
+저장소 루트에서 실행합니다.
 
-### `npm start`
+| 명령 | 용도 |
+| --- | --- |
+| `npm --prefix frontend ci` | 잠금 파일에 기록된 의존성을 설치합니다. |
+| `npm --prefix frontend start` | 프런트엔드 개발 서버를 [localhost:3010](http://localhost:3010)에서 실행합니다. |
+| `npm --prefix frontend test -- --runInBand` | 프런트엔드 테스트를 실행합니다. |
+| `npm --prefix frontend run build` | Tauri 번들에 사용할 파일을 `frontend/build`에 출력합니다. |
 
-Runs the app in the development mode.\
-Open [http://localhost:3000](http://localhost:3000) to view it in the browser.
-
-The page will reload if you make edits.\
-You will also see any lint errors in the console.
-
-### `npm test`
-
-Launches the test runner in the interactive watch mode.\
-See the section about [running tests](https://facebook.github.io/create-react-app/docs/running-tests) for more information.
-
-### `npm run build`
-
-Builds the app for production to the `build` folder.\
-It correctly bundles React in production mode and optimizes the build for the best performance.
-
-The build is minified and the filenames include the hashes.\
-Your app is ready to be deployed!
-
-See the section about [deployment](https://facebook.github.io/create-react-app/docs/deployment) for more information.
-
-### `npm run eject`
-
-**Note: this is a one-way operation. Once you `eject`, you can’t go back!**
-
-If you aren’t satisfied with the build tool and configuration choices, you can `eject` at any time. This command will remove the single build dependency from your project.
-
-Instead, it will copy all the configuration files and the transitive dependencies (webpack, Babel, ESLint, etc) right into your project so you have full control over them. All of the commands except `eject` will still work, but they will point to the copied scripts so you can tweak them. At this point you’re on your own.
-
-You don’t have to ever use `eject`. The curated feature set is suitable for small and middle deployments, and you shouldn’t feel obligated to use this feature. However we understand that this tool wouldn’t be useful if you couldn’t customize it when you are ready for it.
-
-## Learn More
-
-You can learn more in the [Create React App documentation](https://facebook.github.io/create-react-app/docs/getting-started).
-
-To learn React, check out the [React documentation](https://reactjs.org/).
+Rust 검색과 SQLite까지 사용하려면 저장소 루트에서 `cargo tauri dev`를 실행합니다. Tauri가 프런트엔드 서버도 시작합니다.
